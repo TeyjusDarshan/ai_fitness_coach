@@ -3891,7 +3891,7 @@ body.with-bottom-nav .food-mic {
   bottom: calc(var(--bottom-nav-h) + 14px);
 }
 
-/* --- Diet setup (once, in Tamil) ------------------------------------------ */
+/* --- Diet setup (once) --------------------------------------------------- */
 
 .diet-setup {
   display: flex;
@@ -4919,6 +4919,7 @@ body.with-bottom-nav .corner-leaves--page {
   color: var(--ink-secondary);
 }
 .weight-card__avg strong {
+  white-space: nowrap;
   color: var(--ink);
   font-variant-numeric: tabular-nums;
 }

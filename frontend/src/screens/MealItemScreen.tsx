@@ -12,7 +12,7 @@ import {
   nextIngredientAmount,
   portionLabel,
 } from '../food'
-import { TA } from '../foodText'
+import { TEXT } from '../foodText'
 import type { MealIngredient, MealItemDetail } from '../types'
 
 const SAVE_DELAY_MS = 600
@@ -34,7 +34,7 @@ export function MealItemScreen() {
     let stopped = false
     fetchMealItem(itemId)
       .then((data) => !stopped && setItem(data))
-      .catch(() => !stopped && setError(TA.failed))
+      .catch(() => !stopped && setError(TEXT.failed))
     const timers = saveTimers.current
     return () => {
       stopped = true
@@ -65,7 +65,7 @@ export function MealItemScreen() {
             // Other edits still waiting to be sent: keep what she sees.
             if (saveTimers.current.size === 0) setItem((prev) => prev && { ...prev, ...saved })
           })
-          .catch(() => setError(TA.failed))
+          .catch(() => setError(TEXT.failed))
       }, SAVE_DELAY_MS),
     )
   }
@@ -87,17 +87,17 @@ export function MealItemScreen() {
       setItem((prev) => prev && { ...prev, ...saved })
       setError(null)
     } catch {
-      setError(TA.failed)
+      setError(TEXT.failed)
     }
     setResetting(false)
   }
 
   if (!item) {
     return (
-      <div className="screen food-screen" lang="ta">
+      <div className="screen food-screen">
         <button className="back-link" onClick={() => navigate(-1)}>
           <Icon name="chevronLeft" size={18} />
-          {TA.back}
+          {TEXT.back}
         </button>
         {error ? <div className="error-banner">{error}</div> : <div className="spinner" />}
       </div>
@@ -105,26 +105,26 @@ export function MealItemScreen() {
   }
 
   return (
-    <div className="screen food-screen" lang="ta">
+    <div className="screen food-screen">
       <button className="back-link" onClick={() => navigate(-1)}>
         <Icon name="chevronLeft" size={18} />
-        {TA.back}
+        {TEXT.back}
       </button>
       <h1 className="screen-title food-screen__title">{dishName(item)}</h1>
       <p className="food-screen__date">
-        {item.assumed ? TA.about : ''}
+        {item.assumed ? TEXT.about : ''}
         {portionLabel(item)}
-        {item.grams !== null && item.unit !== 'grams' ? TA.aboutGrams(Math.round(item.grams)) : ''}
+        {item.grams !== null && item.unit !== 'grams' ? TEXT.aboutGrams(Math.round(item.grams)) : ''}
       </p>
       {error && <div className="error-banner">{error}</div>}
 
       {item.ingredients.length === 0 ? (
         <p className="food-screen__empty">
-          {item.needs_review ? TA.couldNotWorkOut : TA.noIngredients}
+          {item.needs_review ? TEXT.couldNotWorkOut : TEXT.noIngredients}
         </p>
       ) : (
         <>
-          <p className="food-screen__lead">{TA.assumedLead}</p>
+          <p className="food-screen__lead">{TEXT.assumedLead}</p>
           <div className="card food-ingredients">
             {item.ingredients.map((ingredient) => {
               const removed = ingredient.grams === 0
@@ -139,20 +139,20 @@ export function MealItemScreen() {
                     <span className="food-ingredient__name">{ingredient.name}</span>
                     {removed ? (
                       <button className="btn-link" onClick={() => setGrams(ingredient, ingredient.default_grams)}>
-                        {TA.putBack}
+                        {TEXT.putBack}
                       </button>
                     ) : (
                       <button
                         className="food-ingredient__remove"
                         onClick={() => setGrams(ingredient, 0)}
-                        aria-label={TA.removeThing(ingredient.name)}
+                        aria-label={TEXT.removeThing(ingredient.name)}
                       >
                         <Icon name="close" size={16} />
                       </button>
                     )}
                   </div>
                   {removed ? (
-                    <span className="food-ingredient__note">{TA.removed}</span>
+                    <span className="food-ingredient__note">{TEXT.removed}</span>
                   ) : (
                     <div className="food-stepper food-stepper--ingredient">
                       <button
@@ -160,7 +160,7 @@ export function MealItemScreen() {
                         onClick={() =>
                           setGrams(ingredient, ingredientGrams(ingredient, nextIngredientAmount(ingredient, -1)))
                         }
-                        aria-label={TA.less(ingredient.name)}
+                        aria-label={TEXT.less(ingredient.name)}
                       >
                         <Icon name="minus" size={20} />
                       </button>
@@ -168,7 +168,7 @@ export function MealItemScreen() {
                         <input
                           className="food-stepper__input"
                           inputMode="decimal"
-                          aria-label={TA.amountOf(ingredient.name)}
+                          aria-label={TEXT.amountOf(ingredient.name)}
                           value={isTyping ? typing.text : formatCount(amount)}
                           onFocus={() => setTyping({ id: ingredient.ingredient_id, text: String(amount) })}
                           onChange={(e) => setTyping({ id: ingredient.ingredient_id, text: e.target.value })}
@@ -182,7 +182,7 @@ export function MealItemScreen() {
                         onClick={() =>
                           setGrams(ingredient, ingredientGrams(ingredient, nextIngredientAmount(ingredient, 1)))
                         }
-                        aria-label={TA.more(ingredient.name)}
+                        aria-label={TEXT.more(ingredient.name)}
                       >
                         <Icon name="plus" size={20} />
                       </button>
@@ -190,7 +190,7 @@ export function MealItemScreen() {
                   )}
                   {ingredient.edited && !removed && ingredient.grams !== ingredient.default_grams && (
                     <span className="food-ingredient__note">
-                      {TA.changedFrom(ingredientLabel(ingredient, ingredient.default_grams))}
+                      {TEXT.changedFrom(ingredientLabel(ingredient, ingredient.default_grams))}
                     </span>
                   )}
                 </div>
@@ -200,9 +200,9 @@ export function MealItemScreen() {
 
           {item.ingredients.some((row) => row.grams !== row.default_grams) && (
             <div className="food-own-recipe">
-              <p>{TA.youChanged(dishName(item))}</p>
+              <p>{TEXT.youChanged(dishName(item))}</p>
               <button className="btn-secondary" disabled={resetting} onClick={() => void reset()}>
-                {resetting ? TA.resetting : TA.backToEstimate}
+                {resetting ? TEXT.resetting : TEXT.backToEstimate}
               </button>
             </div>
           )}
