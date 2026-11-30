@@ -13,8 +13,8 @@ import type {
   PastWorkoutsPage,
   SetLog,
   WeightOverview,
+  WeightRange,
 } from './types'
-import { demoWeight } from './weightDemo'
 
 class ApiError extends Error {
   status: number
@@ -159,11 +159,10 @@ export function fetchRecentDiet(userId: string, days = 10): Promise<RecentDiet> 
   return request(`/users/${encodeURIComponent(userId)}/diet/days?days=${days}`)
 }
 
-// Her weight: today's reading, this week so far, closed weekly averages and
-// calorie changes. TODO: GET /users/<id>/weight once the backend exists;
-// dummy data until then (weightDemo.ts).
-export function fetchWeight(_userId: string, today: string): Promise<WeightOverview> {
-  return Promise.resolve(demoWeight(today))
+// Her weight: today's reading, this week vs last, her goal, last Sunday's
+// decision, and the weekly-average chart for the range (default 8 weeks).
+export function fetchWeight(userId: string, weeks: WeightRange = 8): Promise<WeightOverview> {
+  return request(`/users/${encodeURIComponent(userId)}/weight?weeks=${weeks}`)
 }
 
 // Her one-time diet setup: what we recommend for her height, weight and

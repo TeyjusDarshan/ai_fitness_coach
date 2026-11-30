@@ -3,37 +3,44 @@ import { useNavigate } from 'react-router-dom'
 import { Icon } from '../components/Icon'
 import { MaintainGauge, ProgressBar, StatusChip, WeekChange, WeightTrendChart } from '../components/Weight'
 import { fetchWeight } from '../api'
-import { TA } from '../foodText'
+import { formatTamilDay, TA } from '../foodText'
 import { useAppState } from '../state/AppStateContext'
-import type { WeightOverview } from '../types'
-import { todayIsoIn } from '../utils'
+import type { WeightOverview, WeightRange } from '../types'
 import { kg } from '../weight'
 
-type Range = 4 | 8 | 12 | 'all'
-const RANGES: Range[] = [4, 8, 12, 'all']
+const RANGES: WeightRange[] = [4, 8, 12, 'all']
 
 // Weight Trend (/food/weight): range tabs, today's reading with this week's
 // average and vs last week, a chart of weekly averages with calorie-change
 // markers, then her status — a gauge for maintain, start → target for
 // lose / gain — labelled with last Sunday's decision.
 export function WeightScreen() {
-  const { userId, timezone } = useAppState()
+  const { userId } = useAppState()
   const navigate = useNavigate()
   const [weight, setWeight] = useState<WeightOverview | null>(null)
   const [error, setError] = useState<string | null>(null)
-  const [range, setRange] = useState<Range>(8)
+  const [range, setRange] = useState<WeightRange>(8)
+  // The range the shown data is for; the old chart stays up while another loads.
+  const [loadedRange, setLoadedRange] = useState<WeightRange | null>(null)
 
   useEffect(() => {
     if (!userId) return
-    fetchWeight(userId, todayIsoIn(timezone))
+    let current = true
+    fetchWeight(userId, range)
       .then((data) => {
+        if (!current) return
         setWeight(data)
+        setLoadedRange(range)
         setError(null)
       })
-      .catch(() => setError(TA.failed))
-  }, [userId, timezone])
+      .catch(() => current && setError(TA.failed))
+    return () => {
+      current = false
+    }
+  }, [userId, range])
 
-  const shown = weight ? (range === 'all' ? weight.weeks : weight.weeks.slice(-range)) : []
+  const chart = weight?.chart
+  const today = weight?.today.weight_kg ?? null
 
   return (
     <div className="screen food-screen weight-screen" lang="ta">
@@ -68,9 +75,9 @@ export function WeightScreen() {
                 <Icon name="scale" size={26} />
               </span>
               <div>
-                {weight.today ? (
+                {today !== null ? (
                   <p className="weight-top__today">
-                    {weight.today.weight_kg.toFixed(1)}
+                    {today.toFixed(1)}
                     <span> kg</span>
                   </p>
                 ) : (
@@ -80,9 +87,9 @@ export function WeightScreen() {
                   </p>
                 )}
                 <p className="weight-top__label">{TA.todaysWeight}</p>
-                {weight.this_week.avg_kg !== null && (
+                {weight.this_week.average_kg !== null && (
                   <p className="weight-card__avg">
-                    {TA.thisWeekAverage}: <strong>{kg(weight.this_week.avg_kg)}</strong>
+                    {TA.thisWeekAverage}: <strong>{kg(weight.this_week.average_kg)}</strong>
                   </p>
                 )}
               </div>
@@ -90,16 +97,22 @@ export function WeightScreen() {
             <WeekChange weight={weight} large />
           </section>
 
-          <section className="card weight-trend">
+          <section className={`card weight-trend${loadedRange !== range ? ' weight-trend--loading' : ''}`}>
             <h2 className="weight-section-title">
               <Icon name="chart" size={22} />
               {TA.weeklyAverages}
             </h2>
-            {shown.length > 0 ? (
-              <WeightTrendChart weeks={shown} changes={weight.calorie_changes} />
+            {chart && chart.unlocked && chart.weeks.length > 0 ? (
+              <WeightTrendChart weeks={chart.weeks} changes={weight.calorie_changes} />
             ) : (
               <p className="weight-trend__empty">
-                {weight.readings_needed > 0 ? TA.recordMoreDays(weight.readings_needed) : TA.firstWeekPending}
+                {chart?.unlocked
+                  ? TA.noWeeksInRange
+                  : chart && chart.readings_needed > 0
+                    ? TA.recordMoreDays(chart.readings_needed)
+                    : chart?.unlocks_on
+                      ? TA.firstWeekOn(formatTamilDay(chart.unlocks_on))
+                      : TA.firstWeekPending}
               </p>
             )}
           </section>
@@ -111,7 +124,7 @@ export function WeightScreen() {
             </h2>
             {weight.goal === 'maintain' ? <MaintainGauge weight={weight} /> : <ProgressBar weight={weight} />}
             <div className="weight-status-card__chip">
-              <StatusChip status={weight.status} />
+              <StatusChip weight={weight} />
             </div>
           </section>
         </>

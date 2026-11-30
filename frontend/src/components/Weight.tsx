@@ -4,42 +4,33 @@
 import { useId } from 'react'
 import { Icon } from './Icon'
 import { TA } from '../foodText'
-import type { CalorieChange, WeightOverview, WeightStatus, WeightWeek } from '../types'
-import {
-  currentAverage,
-  kg,
-  maintainBand,
-  progressFraction,
-  shortTamilDate,
-  signedKg,
-  weekChange,
-} from '../weight'
+import type { CalorieChange, WeightChartWeek, WeightOverview } from '../types'
+import { currentAverage, kg, progressFraction, shortTamilDate, signedKg, statusLabel } from '../weight'
 
 // This week's average vs last week's: green toward her goal, grey away.
 export function WeekChange({ weight, large = false }: { weight: WeightOverview; large?: boolean }) {
-  const result = weekChange(weight)
-  if (!result) return null
-  const icon = result.change > 0 ? 'trendUp' : result.change < 0 ? 'trendDown' : 'trendFlat'
+  const change = weight.change_vs_last_week_kg
+  if (change === null) return null
+  const icon = change > 0 ? 'trendUp' : change < 0 ? 'trendDown' : 'trendFlat'
   return (
-    <div className={`weight-change${result.toward ? ' weight-change--toward' : ''}${large ? ' weight-change--large' : ''}`}>
+    <div className={`weight-change${weight.toward_goal ? ' weight-change--toward' : ''}${large ? ' weight-change--large' : ''}`}>
       <span className="weight-change__value">
         <Icon name={icon} size={large ? 26 : 20} />
-        {signedKg(result.change)}
+        {signedKg(change)}
       </span>
       <span className="weight-change__label">{TA.vsLastWeek}</span>
     </div>
   )
 }
 
-const GOOD: WeightStatus[] = ['on_track', 'in_range', 'target_reached']
-
-export function StatusChip({ status }: { status: WeightStatus | null }) {
-  if (!status) return null
-  const good = GOOD.includes(status)
+// Last Sunday's decision, matching her WhatsApp summary.
+export function StatusChip({ weight }: { weight: WeightOverview }) {
+  const label = statusLabel(weight)
+  if (!label) return null
   return (
-    <span className={`weight-status${good ? ' weight-status--good' : ''}`}>
-      {good && <Icon name="check" size={16} />}
-      {TA.weightStatus[status]}
+    <span className={`weight-status${label.good ? ' weight-status--good' : ''}`}>
+      {label.good && <Icon name="check" size={16} />}
+      {label.text}
     </span>
   )
 }
@@ -47,7 +38,8 @@ export function StatusChip({ status }: { status: WeightStatus | null }) {
 // Start → target, filled to this week's average.
 export function ProgressBar({ weight, compact = false }: { weight: WeightOverview; compact?: boolean }) {
   const average = currentAverage(weight)
-  if (weight.target_kg === null) return null
+  const target = weight.target_weight_kg
+  if (target === null) return null
   const fraction = average === null ? 0 : progressFraction(weight, average)
   return (
     <div className={`weight-progress${compact ? ' weight-progress--compact' : ''}`}>
@@ -72,11 +64,11 @@ export function ProgressBar({ weight, compact = false }: { weight: WeightOvervie
       <div className="weight-progress__ends">
         <span>
           <small>{TA.startWeight}</small>
-          {kg(weight.start_kg)}
+          {kg(weight.start_weight_kg)}
         </span>
         <span className="weight-progress__end--target">
           <small>{TA.targetWeight}</small>
-          {kg(weight.target_kg)}
+          {kg(target)}
         </span>
       </div>
     </div>
@@ -88,8 +80,9 @@ export function ProgressBar({ weight, compact = false }: { weight: WeightOvervie
 // average. The only place weight is ever shown in red.
 export function MaintainGauge({ weight, compact = false }: { weight: WeightOverview; compact?: boolean }) {
   const gradientId = useId()
-  const { keep, low, high } = maintainBand(weight)
   const average = currentAverage(weight)
+  if (!weight.band) return null
+  const { center_kg: keep, lower_kg: low, upper_kg: high } = weight.band
   const fraction = average === null ? 0.5 : Math.min(1, Math.max(0, (average - low) / (high - low)))
   const r = 80
   const cx = 100
@@ -125,7 +118,7 @@ export function MaintainGauge({ weight, compact = false }: { weight: WeightOverv
         <>
           <div className="weight-gauge__center">
             {average !== null && <strong>{kg(average)}</strong>}
-            <span>{TA.thisWeekAverage}</span>
+            <span>{weight.this_week.average_kg !== null ? TA.thisWeekAverage : TA.lastWeekAverage}</span>
           </div>
           <div className="weight-gauge__limits">
             <span>
@@ -148,7 +141,8 @@ export function MaintainGauge({ weight, compact = false }: { weight: WeightOverv
 // send it on WhatsApp), this week's average, vs last week, and her progress
 // bar (lose / gain) or a mini gauge (maintain).
 export function WeightCard({ weight, onOpen }: { weight: WeightOverview; onOpen: () => void }) {
-  const average = weight.this_week.avg_kg
+  const average = weight.this_week.average_kg
+  const today = weight.today.weight_kg
   return (
     <section className="card weight-card" aria-label={TA.weight}>
       <div className="weight-card__head">
@@ -163,9 +157,9 @@ export function WeightCard({ weight, onOpen }: { weight: WeightOverview; onOpen:
       </div>
       <div className="weight-card__body">
         <div className="weight-card__main">
-          {weight.today ? (
+          {today !== null ? (
             <p className="weight-card__today" aria-label={TA.todaysWeight}>
-              {weight.today.weight_kg.toFixed(1)}
+              {today.toFixed(1)}
               <span> kg</span>
             </p>
           ) : (
@@ -212,14 +206,14 @@ function niceRange(values: number[]): { min: number; max: number; step: number }
 
 // Weekly averages as a line over an area fill, the latest labelled, with a
 // dashed marker where her calories changed. No daily readings, no target.
-export function WeightTrendChart({ weeks, changes }: { weeks: WeightWeek[]; changes: CalorieChange[] }) {
+export function WeightTrendChart({ weeks, changes }: { weeks: WeightChartWeek[]; changes: CalorieChange[] }) {
   const fillId = useId()
-  const { min, max, step } = niceRange(weeks.map((w) => w.avg_kg))
+  const { min, max, step } = niceRange(weeks.map((w) => w.average_kg))
   const innerW = W - PAD.left - PAD.right
   const innerH = H - PAD.top - PAD.bottom
   const x = (i: number) => PAD.left + (weeks.length === 1 ? innerW / 2 : (i / (weeks.length - 1)) * innerW)
   const y = (v: number) => PAD.top + ((max - v) / (max - min)) * innerH
-  const points = weeks.map((w, i) => [x(i), y(w.avg_kg)] as const)
+  const points = weeks.map((w, i) => [x(i), y(w.average_kg)] as const)
   const line = points.map(([px, py], i) => `${i ? 'L' : 'M'} ${px} ${py}`).join(' ')
   const area = `${line} L ${points.at(-1)![0]} ${PAD.top + innerH} L ${points[0][0]} ${PAD.top + innerH} Z`
   const ticks: number[] = []
@@ -238,7 +232,7 @@ export function WeightTrendChart({ weeks, changes }: { weeks: WeightWeek[]; chan
   const bubbleX = Math.min(W - bubbleW - 2, Math.max(PAD.left, last[0] - bubbleW / 2))
 
   return (
-    <svg className="weight-chart" viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`${TA.weeklyAverages}: ${weeks.map((w) => `${shortTamilDate(w.week_start)} ${kg(w.avg_kg)}`).join(', ')}`}>
+    <svg className="weight-chart" viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`${TA.weeklyAverages}: ${weeks.map((w) => `${shortTamilDate(w.week_start)} ${kg(w.average_kg)}`).join(', ')}`}>
       <defs>
         <linearGradient id={fillId} x1="0" x2="0" y1="0" y2="1">
           <stop offset="0" stopColor="#2e8b57" stopOpacity="0.28" />
@@ -271,7 +265,7 @@ export function WeightTrendChart({ weeks, changes }: { weeks: WeightWeek[]; chan
       <g className="weight-chart__bubble">
         <rect x={bubbleX} y={Math.max(2, last[1] - 34)} width={bubbleW} height={22} rx={11} />
         <text x={bubbleX + bubbleW / 2} y={Math.max(2, last[1] - 34) + 15} textAnchor="middle">
-          {kg(latest.avg_kg)}
+          {kg(latest.average_kg)}
         </text>
       </g>
       {labelIdx.map((i) => (

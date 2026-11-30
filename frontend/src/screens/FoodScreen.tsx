@@ -328,10 +328,10 @@ export function FoodScreen() {
   // simply left out if it can't be loaded.
   useEffect(() => {
     if (!userId) return
-    fetchWeight(userId, todayIsoIn(timezone))
+    fetchWeight(userId, 4)
       .then(setWeight)
       .catch(() => setWeight(null))
-  }, [userId, timezone])
+  }, [userId])
 
   useEffect(() => {
     if (tab !== 'past' || !userId) return
