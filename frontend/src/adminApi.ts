@@ -1,5 +1,5 @@
 import { ApiError } from './api'
-import type { CardioPlan, ExerciseEntry, WorkoutKind } from './types'
+import type { CardioPlan, ExerciseEntry, WeightGoal, WeightOverview, WeightRange, WorkoutKind } from './types'
 
 // Coach-only endpoints, authorized by the X-Admin-Key header rather than the
 // passkey session cookie. Deliberately separate from api.ts's request(): a
@@ -607,4 +607,86 @@ export function saveNutritionTargets(
     method: 'PATCH',
     body: JSON.stringify(targets),
   })
+}
+
+// Weight tracking, coach view (GET /api/admin/users/<id>/weight): her own
+// view plus every reading in the range, every closed week with the weekly
+// rule's numbers, and every calorie change. Numeric columns may arrive as
+// strings from PostgREST, hence `number | string`.
+export interface CoachWeightReading {
+  date: string
+  weight_kg: number
+  source: 'whatsapp_text' | 'whatsapp_voice' | 'coach' | 'setup'
+  raw: string | null
+}
+
+type Num = number | string
+
+export interface CoachWeightWeek {
+  id: number
+  week_start: string
+  goal: WeightGoal
+  readings: number
+  avg_kg: Num | null
+  previous_avg_kg: Num | null
+  change_kg: Num | null
+  expected_kg: Num | null
+  classification: string | null
+  period_week: boolean
+  log_coverage: Num | null
+  avg_logged_kcal: number | null
+  target_kcal: number | null
+  outcome: string
+  kcal_delta: number | null
+  proposed_kcal: number | null
+  streak: number
+  reason: string | null
+  mode: 'shadow' | 'live'
+  message_text: string | null
+  status: 'pending' | 'sent' | 'shadow' | 'skipped_window_closed' | 'skipped_late' | 'failed'
+  error: string | null
+  sent_at: string | null
+}
+
+export interface CoachTargetChange {
+  id: number
+  week_id: number | null
+  source: 'weekly_rule' | 'coach_manual' | 'goal_switch'
+  from_targets: Partial<NutritionTargets> | null
+  to_targets: Partial<NutritionTargets>
+  new_goal: WeightGoal | null
+  new_goal_kg: Num | null
+  reason: string | null
+  status: 'pending' | 'accepted' | 'rejected' | 'superseded'
+  decided_at: string | null
+  notified_at: string | null
+  created_at: string
+}
+
+export type CoachWeight =
+  | { setup_done: false; readings: []; weeks: []; changes: [] }
+  | (WeightOverview & {
+      setup_done: true
+      readings: CoachWeightReading[]
+      // Newest first.
+      weeks: CoachWeightWeek[]
+      // Newest first.
+      changes: CoachTargetChange[]
+    })
+
+export function fetchClientWeight(adminKey: string, userId: string, weeks: WeightRange): Promise<CoachWeight> {
+  return adminRequest(adminKey, `/admin/users/${encodeURIComponent(userId)}/weight?weeks=${weeks}`)
+}
+
+// Apply a pending calorie suggestion (409 once it isn't pending). `notified`
+// says whether she was told on WhatsApp (only while her window is open).
+export function acceptTargetChange(
+  adminKey: string,
+  changeId: number,
+): Promise<{ id: number; status: 'accepted'; targets: NutritionTargets; notified: boolean }> {
+  return adminRequest(adminKey, `/admin/nutrition-target-changes/${changeId}/accept`, { method: 'POST' })
+}
+
+export function rejectTargetChange(adminKey: string, changeId: number): Promise<{ id: number; status: 'rejected' }> {
+  return adminRequest(adminKey, `/admin/nutrition-target-changes/${changeId}/reject`, { method: 'POST' })
 }

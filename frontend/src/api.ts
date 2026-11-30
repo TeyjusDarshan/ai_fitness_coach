@@ -12,6 +12,8 @@ import type {
   MealLog,
   PastWorkoutsPage,
   SetLog,
+  WeightOverview,
+  WeightRange,
 } from './types'
 
 class ApiError extends Error {
@@ -155,6 +157,12 @@ export function fetchDietDay(userId: string, date: string): Promise<DietDay> {
 // Her last `days` days, newest first, with each day's totals.
 export function fetchRecentDiet(userId: string, days = 10): Promise<RecentDiet> {
   return request(`/users/${encodeURIComponent(userId)}/diet/days?days=${days}`)
+}
+
+// Her weight: today's reading, this week vs last, her goal, last Sunday's
+// decision, and the weekly-average chart for the range (default 8 weeks).
+export function fetchWeight(userId: string, weeks: WeightRange = 8): Promise<WeightOverview> {
+  return request(`/users/${encodeURIComponent(userId)}/weight?weeks=${weeks}`)
 }
 
 // Her one-time diet setup: what we recommend for her height, weight and

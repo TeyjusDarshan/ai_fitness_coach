@@ -336,3 +336,83 @@ export interface DietSetupResult extends DietSetupAssessment {
   target_date: string | null
   targets: DietGoals
 }
+
+// Weekly weight tracking: GET /api/users/<id>/weight?weeks=4|8|12|all
+// (backend/controllers/weight_controller.py, built by diet/weight/service.py
+// `view`). Readings come only from WhatsApp; weeks run Mon–Sun in her time
+// zone.
+export type WeightGoal = 'lose' | 'gain' | 'maintain'
+
+// weight_weeks.outcome: the decision of the weekly calorie rules
+// (diet/weight/rules.py) for her last closed week.
+export type WeightOutcome =
+  | 'not_enough_data'
+  | 'baseline'
+  | 'cool_down'
+  | 'change_pending'
+  | 'target_reached'
+  | 'too_fast'
+  | 'on_track'
+  | 'period_week'
+  | 'logs_low'
+  | 'logs_over'
+  | 'logs_under'
+  | 'logs_off'
+  | 'wait'
+  | 'lower_calories'
+  | 'raise_calories'
+  | 'at_floor'
+
+// weight_weeks.classification: how the week moved.
+export type WeightClassification = 'slow' | 'stalled' | 'drift_up' | 'drift_down'
+
+export interface WeightWeekSummary {
+  week_start: string
+  // This week's is the average so far; last week's needs 4 readings.
+  average_kg: number | null
+  readings: number
+}
+
+// One closed Mon–Sun week with an average (4+ readings), for the chart.
+export interface WeightChartWeek {
+  week_start: string
+  average_kg: number
+  readings: number
+}
+
+// An accepted calorie change, shown as a marker on the chart.
+export interface CalorieChange {
+  date: string
+  from_kcal: number | null
+  to_kcal: number | null
+}
+
+export interface WeightOverview {
+  goal: WeightGoal
+  start_weight_kg: number
+  // Lose / gain only.
+  target_weight_kg: number | null
+  // Maintain only: ±2.5% of the weight she keeps.
+  band: { center_kg: number; lower_kg: number; upper_kg: number } | null
+  // weight_kg is null until she sends today's reading.
+  today: { date: string; weight_kg: number | null }
+  this_week: WeightWeekSummary
+  last_week: WeightWeekSummary
+  change_vs_last_week_kg: number | null
+  // Green (toward her goal) or grey; maintain: inside the band.
+  toward_goal: boolean | null
+  // Her last closed week's decision: the label she sees.
+  status: { week_start: string; outcome: WeightOutcome; classification: WeightClassification | null } | null
+  chart: {
+    // False until her first week with 4+ readings closes.
+    unlocked: boolean
+    readings_needed: number
+    unlocks_on: string | null
+    // Oldest first.
+    weeks: WeightChartWeek[]
+  }
+  calorie_changes: CalorieChange[]
+  timezone: string | null
+}
+
+export type WeightRange = 4 | 8 | 12 | 'all'
