@@ -3,9 +3,9 @@
 // screen. Weight is only shown here; she sends it on WhatsApp.
 import { useId } from 'react'
 import { Icon } from './Icon'
-import { TA } from '../foodText'
+import { TEXT } from '../foodText'
 import type { CalorieChange, WeightChartWeek, WeightOverview } from '../types'
-import { currentAverage, kg, progressFraction, shortTamilDate, signedKg, statusLabel } from '../weight'
+import { currentAverage, kg, progressFraction, shortDate, signedKg, statusLabel } from '../weight'
 
 // This week's average vs last week's: green toward her goal, grey away.
 export function WeekChange({ weight, large = false }: { weight: WeightOverview; large?: boolean }) {
@@ -18,7 +18,7 @@ export function WeekChange({ weight, large = false }: { weight: WeightOverview; 
         <Icon name={icon} size={large ? 26 : 20} />
         {signedKg(change)}
       </span>
-      <span className="weight-change__label">{TA.vsLastWeek}</span>
+      <span className="weight-change__label">{TEXT.vsLastWeek}</span>
     </div>
   )
 }
@@ -53,7 +53,7 @@ export function ProgressBar({ weight, compact = false }: { weight: WeightOvervie
       <div
         className="weight-progress__track"
         role="progressbar"
-        aria-label={TA.yourProgress}
+        aria-label={TEXT.yourProgress}
         aria-valuemin={0}
         aria-valuemax={100}
         aria-valuenow={Math.round(fraction * 100)}
@@ -63,11 +63,11 @@ export function ProgressBar({ weight, compact = false }: { weight: WeightOvervie
       </div>
       <div className="weight-progress__ends">
         <span>
-          <small>{TA.startWeight}</small>
+          <small>{TEXT.startWeight}</small>
           {kg(weight.start_weight_kg)}
         </span>
         <span className="weight-progress__end--target">
-          <small>{TA.targetWeight}</small>
+          <small>{TEXT.targetWeight}</small>
           {kg(target)}
         </span>
       </div>
@@ -92,7 +92,7 @@ export function MaintainGauge({ weight, compact = false }: { weight: WeightOverv
   const ny = cy - r * Math.sin(angle)
   return (
     <div className={`weight-gauge${compact ? ' weight-gauge--compact' : ''}`}>
-      <svg viewBox="0 0 200 110" role="img" aria-label={`${TA.yourStatus}: ${average === null ? '' : kg(average)}`}>
+      <svg viewBox="0 0 200 110" role="img" aria-label={`${TEXT.yourStatus}: ${average === null ? '' : kg(average)}`}>
         <defs>
           <linearGradient id={gradientId} x1="0" x2="1" y1="0" y2="0">
             <stop offset="0" stopColor="#d1694f" />
@@ -118,19 +118,19 @@ export function MaintainGauge({ weight, compact = false }: { weight: WeightOverv
         <>
           <div className="weight-gauge__center">
             {average !== null && <strong>{kg(average)}</strong>}
-            <span>{weight.this_week.average_kg !== null ? TA.thisWeekAverage : TA.lastWeekAverage}</span>
+            <span>{weight.this_week.average_kg !== null ? TEXT.thisWeekAverage : TEXT.lastWeekAverage}</span>
           </div>
           <div className="weight-gauge__limits">
             <span>
               <strong>{kg(low)}</strong>
-              {TA.lowerLimit}
+              {TEXT.lowerLimit}
             </span>
             <span>
               <strong>{kg(high)}</strong>
-              {TA.upperLimit}
+              {TEXT.upperLimit}
             </span>
           </div>
-          <p className="weight-gauge__keep">{TA.keepingWeight(kg(keep))}</p>
+          <p className="weight-gauge__keep">{TEXT.keepingWeight(kg(keep))}</p>
         </>
       )}
     </div>
@@ -144,33 +144,33 @@ export function WeightCard({ weight, onOpen }: { weight: WeightOverview; onOpen:
   const average = weight.this_week.average_kg
   const today = weight.today.weight_kg
   return (
-    <section className="card weight-card" aria-label={TA.weight}>
+    <section className="card weight-card" aria-label={TEXT.weight}>
       <div className="weight-card__head">
         <h2 className="weight-card__title">
           <Icon name="scale" size={26} />
-          {TA.weight}
+          {TEXT.weight}
         </h2>
         <button className="weight-card__more" onClick={onOpen}>
-          {TA.seeDetails}
+          {TEXT.seeDetails}
           <Icon name="chevronRight" size={16} />
         </button>
       </div>
       <div className="weight-card__body">
         <div className="weight-card__main">
           {today !== null ? (
-            <p className="weight-card__today" aria-label={TA.todaysWeight}>
+            <p className="weight-card__today" aria-label={TEXT.todaysWeight}>
               {today.toFixed(1)}
               <span> kg</span>
             </p>
           ) : (
             <p className="weight-card__prompt">
               <Icon name="whatsapp" size={20} />
-              {TA.sendWeightToday}
+              {TEXT.sendWeightToday}
             </p>
           )}
           {average !== null && (
             <p className="weight-card__avg">
-              {TA.thisWeekAverage}: <strong>{kg(average)}</strong>
+              {TEXT.thisWeekAverage}: <strong>{kg(average)}</strong>
             </p>
           )}
           <WeekChange weight={weight} />
@@ -232,7 +232,7 @@ export function WeightTrendChart({ weeks, changes }: { weeks: WeightChartWeek[];
   const bubbleX = Math.min(W - bubbleW - 2, Math.max(PAD.left, last[0] - bubbleW / 2))
 
   return (
-    <svg className="weight-chart" viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`${TA.weeklyAverages}: ${weeks.map((w) => `${shortTamilDate(w.week_start)} ${kg(w.average_kg)}`).join(', ')}`}>
+    <svg className="weight-chart" viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`${TEXT.weeklyAverages}: ${weeks.map((w) => `${shortDate(w.week_start)} ${kg(w.average_kg)}`).join(', ')}`}>
       <defs>
         <linearGradient id={fillId} x1="0" x2="0" y1="0" y2="1">
           <stop offset="0" stopColor="#2e8b57" stopOpacity="0.28" />
@@ -251,7 +251,7 @@ export function WeightTrendChart({ weeks, changes }: { weeks: WeightChartWeek[];
         <g key={change.date} className="weight-chart__marker">
           <line x1={x(index)} x2={x(index)} y1={PAD.top - 6} y2={PAD.top + innerH} />
           <text x={x(index)} y={PAD.top - 12} textAnchor={index === weeks.length - 1 ? 'end' : index === 0 ? 'start' : 'middle'}>
-            {TA.calorieChange(String(change.to_kcal))}
+            {TEXT.calorieChange(String(change.to_kcal))}
           </text>
         </g>
       ))}
@@ -276,7 +276,7 @@ export function WeightTrendChart({ weeks, changes }: { weeks: WeightChartWeek[];
           y={H - 6}
           textAnchor={weeks.length === 1 ? 'middle' : i === 0 ? 'start' : i === weeks.length - 1 ? 'end' : 'middle'}
         >
-          {shortTamilDate(weeks[i].week_start)}
+          {shortDate(weeks[i].week_start)}
         </text>
       ))}
     </svg>
