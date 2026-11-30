@@ -14,6 +14,7 @@ import {
 import { portionLabel } from '../../food'
 import { formatDayDate } from '../../utils'
 import { NUTRIENT_LABELS, nutrientValue } from './foodLabels'
+import { ClientWeight } from './ClientWeight'
 
 // The day's columns; every other nutrient is listed when the day is opened.
 const SUMMARY_KEYS = ['energy_kcal', 'protein_g', 'carbs_g', 'fibre_g', 'fat_g', 'saturated_fat_g', 'unsaturated_fat_g']
@@ -42,6 +43,11 @@ export function ClientFood({
   const [diet, setDiet] = useState<ClientDiet | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [open, setOpen] = useState<string | null>(null)
+  // Bumped when her targets change from either side: an accepted weight
+  // suggestion remounts the targets form with the new values; the coach's
+  // own edit reloads the weight panel's change history.
+  const [targetsVersion, setTargetsVersion] = useState(0)
+  const [weightReload, setWeightReload] = useState(0)
 
   async function switchTracking(on: boolean) {
     setSwitching(true)
@@ -92,96 +98,112 @@ export function ClientFood({
   }
 
   return (
-    <div className="card admin__section client-food">
-      <div className="client-food__head">
-        <h3 className="monitor__section-title">Food, last {DAYS} days</h3>
-        <button type="button" className="btn-link" disabled={switching} onClick={() => void switchTracking(false)}>
-          {switching ? 'Turning off…' : 'Turn off diet tracking'}
-        </button>
-      </div>
-      {error && <div className="error-banner">{error}</div>}
-      {!diet && !error && <p className="admin__muted">Loading…</p>}
-      {diet && (
-        <>
-          <SetupLine setup={diet.setup} />
-          <Targets
-            adminKey={adminKey}
-            userId={userId}
-            initial={diet.targets}
-            onSaved={(targets) => setDiet({ ...diet, targets })}
-            onUnauthorized={onUnauthorized}
-          />
-          {diet.days.length === 0 ? (
-            <p className="admin__muted">Nothing logged in this period.</p>
-          ) : (
-            <div className="costs__scroll">
-              <table className="costs__table">
-                <thead>
-                  <tr>
-                    <th>Day</th>
-                    <th className="costs__num">Energy</th>
-                    <th className="costs__num">Protein</th>
-                    <th className="costs__num">Carbs</th>
-                    <th className="costs__num">Fibre</th>
-                    <th className="costs__num">Fat</th>
-                    <th className="costs__num">Saturated</th>
-                    <th className="costs__num">Unsaturated</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {diet.days.map((day) => {
-                    const expanded = open === day.date
-                    return (
-                      <Fragment key={day.date}>
-                        <tr
-                          className={`costs__row${expanded ? ' costs__row--open' : ''}`}
-                          onClick={() => setOpen(expanded ? null : day.date)}
-                        >
-                          <td>
-                            <button type="button" className="costs__client" aria-expanded={expanded}>
-                              <span className="costs__caret" aria-hidden>
-                                {expanded ? '▾' : '▸'}
-                              </span>
-                              <span className="costs__name">{formatDayDate(day.date)}</span>
-                            </button>
-                          </td>
-                          {SUMMARY_KEYS.map((key) => (
-                            <td key={key} className={`costs__num${key === 'protein_g' ? ' costs__total' : ''}`}>
-                              {nutrientValue(key, day.totals[key])}
+    <>
+      <div className="card admin__section client-food">
+        <div className="client-food__head">
+          <h3 className="monitor__section-title">Food, last {DAYS} days</h3>
+          <button type="button" className="btn-link" disabled={switching} onClick={() => void switchTracking(false)}>
+            {switching ? 'Turning off…' : 'Turn off diet tracking'}
+          </button>
+        </div>
+        {error && <div className="error-banner">{error}</div>}
+        {!diet && !error && <p className="admin__muted">Loading…</p>}
+        {diet && (
+          <>
+            <SetupLine setup={diet.setup} />
+            <Targets
+              key={`targets-${targetsVersion}`}
+              adminKey={adminKey}
+              userId={userId}
+              initial={diet.targets}
+              onSaved={(targets) => {
+                setDiet({ ...diet, targets })
+                setWeightReload((n) => n + 1)
+              }}
+              onUnauthorized={onUnauthorized}
+            />
+            {diet.days.length === 0 ? (
+              <p className="admin__muted">Nothing logged in this period.</p>
+            ) : (
+              <div className="costs__scroll">
+                <table className="costs__table">
+                  <thead>
+                    <tr>
+                      <th>Day</th>
+                      <th className="costs__num">Energy</th>
+                      <th className="costs__num">Protein</th>
+                      <th className="costs__num">Carbs</th>
+                      <th className="costs__num">Fibre</th>
+                      <th className="costs__num">Fat</th>
+                      <th className="costs__num">Saturated</th>
+                      <th className="costs__num">Unsaturated</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {diet.days.map((day) => {
+                      const expanded = open === day.date
+                      return (
+                        <Fragment key={day.date}>
+                          <tr
+                            className={`costs__row${expanded ? ' costs__row--open' : ''}`}
+                            onClick={() => setOpen(expanded ? null : day.date)}
+                          >
+                            <td>
+                              <button type="button" className="costs__client" aria-expanded={expanded}>
+                                <span className="costs__caret" aria-hidden>
+                                  {expanded ? '▾' : '▸'}
+                                </span>
+                                <span className="costs__name">{formatDayDate(day.date)}</span>
+                              </button>
                             </td>
-                          ))}
-                        </tr>
-                        {expanded && (
-                          <tr className="costs__detail">
-                            <td colSpan={8}>
-                              <dl className="client-food__micros">
-                                {DETAIL_KEYS.map((key) => (
-                                  <div key={key}>
-                                    <dt>{NUTRIENT_LABELS[key][0]}</dt>
-                                    <dd>{nutrientValue(key, day.totals[key])}</dd>
-                                  </div>
-                                ))}
-                              </dl>
-                              {day.logs.map((log) => (
-                                <LogBlock key={log.id} log={log} adminKey={adminKey} onUnauthorized={onUnauthorized} />
-                              ))}
-                            </td>
+                            {SUMMARY_KEYS.map((key) => (
+                              <td key={key} className={`costs__num${key === 'protein_g' ? ' costs__total' : ''}`}>
+                                {nutrientValue(key, day.totals[key])}
+                              </td>
+                            ))}
                           </tr>
-                        )}
-                      </Fragment>
-                    )
-                  })}
-                </tbody>
-              </table>
-            </div>
-          )}
-          <p className="admin__muted client-food__note">
-            Estimates: Claude works out each dish&apos;s ingredients and their raw grams for her portion, and the
-            nutrients come from the ingredient reference table.
-          </p>
-        </>
-      )}
-    </div>
+                          {expanded && (
+                            <tr className="costs__detail">
+                              <td colSpan={8}>
+                                <dl className="client-food__micros">
+                                  {DETAIL_KEYS.map((key) => (
+                                    <div key={key}>
+                                      <dt>{NUTRIENT_LABELS[key][0]}</dt>
+                                      <dd>{nutrientValue(key, day.totals[key])}</dd>
+                                    </div>
+                                  ))}
+                                </dl>
+                                {day.logs.map((log) => (
+                                  <LogBlock key={log.id} log={log} adminKey={adminKey} onUnauthorized={onUnauthorized} />
+                                ))}
+                              </td>
+                            </tr>
+                          )}
+                        </Fragment>
+                      )
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            )}
+            <p className="admin__muted client-food__note">
+              Estimates: Claude works out each dish&apos;s ingredients and their raw grams for her portion, and the
+              nutrients come from the ingredient reference table.
+            </p>
+          </>
+        )}
+      </div>
+      <ClientWeight
+        adminKey={adminKey}
+        userId={userId}
+        reloadKey={weightReload}
+        onTargetsChanged={(targets) => {
+          setDiet((current) => (current ? { ...current, targets } : current))
+          setTargetsVersion((n) => n + 1)
+        }}
+        onUnauthorized={onUnauthorized}
+      />
+    </>
   )
 }
 
