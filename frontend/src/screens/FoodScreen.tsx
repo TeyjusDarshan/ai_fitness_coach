@@ -4,7 +4,7 @@ import { Icon, type IconName } from '../components/Icon'
 import { createMealLog, deleteMealLog, fetchDietDay, fetchRecentDiet, fetchWeight } from '../api'
 import { WeightCard } from '../components/Weight'
 import { dishName, MEAL_LABELS, MEAL_ORDER, portionLabel } from '../food'
-import { formatTamilDay, TA } from '../foodText'
+import { formatFoodDay, TEXT } from '../foodText'
 import { useAppState } from '../state/AppStateContext'
 import { useVoiceRecorder } from '../state/useVoiceRecorder'
 import type { DietDay, DietDaySummary, DietGoals, MealItem, RecentDiet, WeightOverview } from '../types'
@@ -16,10 +16,10 @@ type Tab = 'today' | 'past'
 
 // The four goal nutrients next to the calorie ring, each with its colour.
 const GOAL_BARS: { key: keyof DietGoals; label: string; tone: string }[] = [
-  { key: 'protein_g', label: TA.protein, tone: 'protein' },
-  { key: 'fibre_g', label: TA.fibre, tone: 'fibre' },
-  { key: 'carbs_g', label: TA.carbs, tone: 'carbs' },
-  { key: 'fat_g', label: TA.fat, tone: 'fat' },
+  { key: 'protein_g', label: TEXT.protein, tone: 'protein' },
+  { key: 'fibre_g', label: TEXT.fibre, tone: 'fibre' },
+  { key: 'carbs_g', label: TEXT.carbs, tone: 'carbs' },
+  { key: 'fat_g', label: TEXT.fat, tone: 'fat' },
 ]
 
 const kcal = new Intl.NumberFormat('en-IN')
@@ -34,16 +34,16 @@ function GoalCard({ totals, targets }: { totals: DietGoals; targets: DietGoals }
   const circumference = 2 * Math.PI * radius
   const filled = Math.min(1, targets.energy_kcal > 0 ? totals.energy_kcal / targets.energy_kcal : 0) * circumference
   return (
-    <section className="card food-goal" aria-label={TA.dailyGoal}>
+    <section className="card food-goal" aria-label={TEXT.dailyGoal}>
       <h2 className="food-goal__title">
         <Icon name="target" size={24} />
-        {TA.dailyGoal}
+        {TEXT.dailyGoal}
       </h2>
       <div className="food-goal__body">
         <div
           className="food-goal__ring"
           role="progressbar"
-          aria-label={TA.calories}
+          aria-label={TEXT.calories}
           aria-valuemin={0}
           aria-valuemax={targets.energy_kcal}
           aria-valuenow={Math.round(totals.energy_kcal)}
@@ -128,15 +128,15 @@ function DayMeals({
       {waiting.map((log) => (
         <button key={log.id} className="food-notice" onClick={() => onOpenLog(log.id)}>
           <span className="spinner spinner--small" aria-hidden />
-          {TA.workingOutOne}
+          {TEXT.workingOutOne}
           <Icon name="chevronRight" size={18} />
         </button>
       ))}
       {failed.map((log) => (
         <div key={log.id} className="food-notice food-notice--failed">
-          {TA.couldNotUnderstandOne}
+          {TEXT.couldNotUnderstandOne}
           <button className="btn-link" onClick={() => onRemoveLog(log.id)}>
-            {TA.remove}
+            {TEXT.remove}
           </button>
         </div>
       ))}
@@ -147,7 +147,7 @@ function DayMeals({
           <div className="card food-meal__items">
             {group.items.length === 0 && (
               <div className="food-item-row food-item-row--skipped">
-                <span className="food-item-row__name">{TA.skippedMeal}</span>
+                <span className="food-item-row__name">{TEXT.skippedMeal}</span>
               </div>
             )}
             {group.items.map((item) => (
@@ -155,12 +155,12 @@ function DayMeals({
                 <span className="food-item-row__text">
                   <span className="food-item-row__name">{dishName(item)}</span>
                   <span className="food-item-row__portion">
-                    {item.assumed ? TA.about : ''}
+                    {item.assumed ? TEXT.about : ''}
                     {portionLabel(item)}
                   </span>
                 </span>
                 <span className="food-item-row__protein">
-                  {item.needs_review ? TA.beingChecked : TA.proteinG(item.protein_g)}
+                  {item.needs_review ? TEXT.beingChecked : TEXT.proteinG(item.protein_g)}
                 </span>
                 <Icon name="chevronRight" size={18} className="food-item-row__chevron" />
               </button>
@@ -179,11 +179,11 @@ const OVERVIEW: {
   unit: string
   icon: IconName
 }[] = [
-  { key: 'energy_kcal', label: TA.calories, unit: 'kcal', icon: 'flame' },
-  { key: 'protein_g', label: TA.protein, unit: 'g', icon: 'dumbbell' },
-  { key: 'carbs_g', label: TA.carbs, unit: 'g', icon: 'wheat' },
-  { key: 'fibre_g', label: TA.fibre, unit: 'g', icon: 'leaf' },
-  { key: 'fat_g', label: TA.fat, unit: 'g', icon: 'drop' },
+  { key: 'energy_kcal', label: TEXT.calories, unit: 'kcal', icon: 'flame' },
+  { key: 'protein_g', label: TEXT.protein, unit: 'g', icon: 'dumbbell' },
+  { key: 'carbs_g', label: TEXT.carbs, unit: 'g', icon: 'wheat' },
+  { key: 'fibre_g', label: TEXT.fibre, unit: 'g', icon: 'leaf' },
+  { key: 'fat_g', label: TEXT.fat, unit: 'g', icon: 'drop' },
 ]
 
 function amount(value: number, unit: string): string {
@@ -223,10 +223,10 @@ function NutrientChart({
           <Icon name={icon} size={22} />
           {label}
         </span>
-        <span className="food-chart__avg">{average === null ? TA.noLogsYet : TA.average(amount(average, unit))}</span>
+        <span className="food-chart__avg">{average === null ? TEXT.noLogsYet : TEXT.average(amount(average, unit))}</span>
         <span className="food-chart__target">
           <span className="food-chart__dot" aria-hidden />
-          {TA.recommended(amount(target, unit))}
+          {TEXT.recommended(amount(target, unit))}
         </span>
       </div>
       <div className="food-chart__plot">
@@ -238,7 +238,7 @@ function NutrientChart({
               key={day.date}
               className="food-chart__col"
               onClick={() => onOpen(day.date)}
-              aria-label={`${formatTamilDay(day.date)}: ${day.dishes ? amount(value, unit) : TA.nothingLogged}`}
+              aria-label={`${formatFoodDay(day.date)}: ${day.dishes ? amount(value, unit) : TEXT.nothingLogged}`}
             >
               <span
                 className={`food-chart__bar${day.date === today ? ' food-chart__bar--today' : ''}${day.dishes ? '' : ' food-chart__bar--empty'}`}
@@ -267,8 +267,8 @@ function NutritionOverview({ recent, onOpen }: { recent: RecentDiet; onOpen: (da
   return (
     <>
       <div className="food-overview__head">
-        <h2 className="food-overview__title">{TA.overview}</h2>
-        <p className="food-overview__sub">{TA.overviewSub(days.length)}</p>
+        <h2 className="food-overview__title">{TEXT.overview}</h2>
+        <p className="food-overview__sub">{TEXT.overviewSub(days.length)}</p>
       </div>
       {OVERVIEW.map(({ key, label, unit, icon }) => (
         <NutrientChart
@@ -316,7 +316,7 @@ export function FoodScreen() {
         setDay(data)
         setError(null)
       })
-      .catch(() => setError(TA.failed))
+      .catch(() => setError(TEXT.failed))
   }, [userId, shownDate])
 
   useEffect(() => {
@@ -340,7 +340,7 @@ export function FoodScreen() {
         setRecent(data)
         setError(null)
       })
-      .catch(() => setError(TA.failed))
+      .catch(() => setError(TEXT.failed))
   }, [tab, userId])
 
   const send = useCallback(
@@ -385,20 +385,20 @@ export function FoodScreen() {
       onOpenLog={(id) => navigate(`/food/log/${id}`)}
       onRemoveLog={(id) => void removeLog(id)}
       emptyText={
-        tab === 'today' ? TA.emptyToday : TA.emptyDay
+        tab === 'today' ? TEXT.emptyToday : TEXT.emptyDay
       }
     />
   )
 
   return (
-    <div className="screen food-screen food-screen--with-mic" lang="ta">
+    <div className="screen food-screen food-screen--with-mic">
       <button className="back-link" onClick={() => (pastDate ? setPastDate(null) : navigate('/'))}>
         <Icon name="chevronLeft" size={18} />
-        {pastDate ? TA.allDays : TA.back}
+        {pastDate ? TEXT.allDays : TEXT.back}
       </button>
-      <h1 className="screen-title food-screen__title">{TA.title}</h1>
+      <h1 className="screen-title food-screen__title">{TEXT.title}</h1>
 
-      <div className="food-day-toggle" role="tablist" aria-label={TA.whichDays}>
+      <div className="food-day-toggle" role="tablist" aria-label={TEXT.whichDays}>
         <button
           role="tab"
           aria-selected={tab === 'today'}
@@ -406,7 +406,7 @@ export function FoodScreen() {
           disabled={recording || sending}
           onClick={() => chooseTab('today')}
         >
-          {TA.today}
+          {TEXT.today}
         </button>
         <button
           role="tab"
@@ -415,7 +415,7 @@ export function FoodScreen() {
           disabled={recording || sending}
           onClick={() => chooseTab('past')}
         >
-          {TA.pastDays(PAST_DAYS)}
+          {TEXT.pastDays(PAST_DAYS)}
         </button>
       </div>
 
@@ -427,7 +427,7 @@ export function FoodScreen() {
 
       {shownDate && (
         <>
-          {pastDate && <p className="food-screen__date">{formatTamilDay(pastDate)}</p>}
+          {pastDate && <p className="food-screen__date">{formatFoodDay(pastDate)}</p>}
           {tab === 'today' && weight && <WeightCard weight={weight} onOpen={() => navigate('/food/weight')} />}
           {day ? (
             <>
@@ -446,12 +446,12 @@ export function FoodScreen() {
             {(recorder.error || (sendFailed && !sending)) && (
               <div className="food-mic__bubble food-mic__bubble--error" role="alert">
                 {recorder.error ? (
-                  TA.micBlocked
+                  TEXT.micBlocked
                 ) : (
                   <>
-                    {TA.sendFailed}{' '}
+                    {TEXT.sendFailed}{' '}
                     <button className="btn-link" onClick={() => unsent.current && void send(unsent.current)}>
-                      {TA.tryAgain}
+                      {TEXT.tryAgain}
                     </button>
                   </>
                 )}
@@ -461,7 +461,7 @@ export function FoodScreen() {
               className={`food-mic__button${recording ? ' food-mic__button--live' : ''}`}
               onClick={() => (recording ? recorder.stop() : void recorder.start())}
               disabled={sending}
-              aria-label={recording ? TA.stopRecording : TA.record}
+              aria-label={recording ? TEXT.stopRecording : TEXT.record}
             >
               {sending ? (
                 <span className="spinner spinner--small food-mic__spinner" aria-hidden />
@@ -470,11 +470,11 @@ export function FoodScreen() {
               )}
             </button>
             <span className="food-mic__bubble">
-              {sending ? TA.sending : recording ? TA.listening(formatClock(recorder.seconds)) : TA.tapToRecord}
+              {sending ? TEXT.sending : recording ? TEXT.listening(formatClock(recorder.seconds)) : TEXT.tapToRecord}
             </span>
           </div>
         ) : (
-          <div className="error-banner">{TA.noMic}</div>
+          <div className="error-banner">{TEXT.noMic}</div>
         ))}
     </div>
   )

@@ -1,5 +1,5 @@
 // Shared helpers for the weight card and the Weight Trend screen.
-import { TA } from './foodText'
+import { TEXT } from './foodText'
 import type { WeightOverview } from './types'
 
 export function kg(value: number): string {
@@ -30,7 +30,7 @@ export function progressFraction(weight: WeightOverview, average: number): numbe
 export function statusLabel(weight: WeightOverview): { text: string; good: boolean } | null {
   const status = weight.status
   if (!status) return null
-  const S = TA.weightStatus
+  const S = TEXT.weightStatus
   switch (status.outcome) {
     case 'on_track':
       return { text: weight.goal === 'maintain' ? S.steady : S.onTrack, good: true }
@@ -61,9 +61,9 @@ export function statusLabel(weight: WeightOverview): { text: string; good: boole
   }
 }
 
-// "16 நவ." for chart labels.
-const SHORT_DATE = new Intl.DateTimeFormat('ta-IN', { day: 'numeric', month: 'short' })
-export function shortTamilDate(iso: string): string {
+// "16 Nov" for chart labels.
+const SHORT_DATE = new Intl.DateTimeFormat('en-IN', { day: 'numeric', month: 'short' })
+export function shortDate(iso: string): string {
   const [y, m, d] = iso.split('-').map(Number)
   return SHORT_DATE.format(new Date(y, m - 1, d))
 }

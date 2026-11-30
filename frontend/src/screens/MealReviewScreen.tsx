@@ -3,7 +3,7 @@ import { useNavigate, useParams } from 'react-router-dom'
 import { Icon } from '../components/Icon'
 import { confirmMealLog, deleteMealItem, deleteMealLog, fetchMealLog, setMealItemQuantity } from '../api'
 import { dishName, MEAL_LABELS, MEAL_LOG_ERRORS, nextQuantity, portionLabel } from '../food'
-import { TA } from '../foodText'
+import { TEXT } from '../foodText'
 import type { MealItem, MealLog } from '../types'
 
 const POLL_MS = 2000
@@ -32,7 +32,7 @@ export function MealReviewScreen() {
           if (data.status === 'processing') timer = window.setTimeout(poll, POLL_MS)
         })
         .catch(() => {
-          if (!stopped) setError(TA.failed)
+          if (!stopped) setError(TEXT.failed)
         })
     }
     poll()
@@ -69,7 +69,7 @@ export function MealReviewScreen() {
             // A newer tap is already waiting to be sent: keep what she sees.
             if (!saveTimers.current.has(item.id)) patchItem(item.id, saved)
           })
-          .catch(() => setError(TA.failed))
+          .catch(() => setError(TEXT.failed))
       }, SAVE_DELAY_MS),
     )
   }
@@ -78,7 +78,7 @@ export function MealReviewScreen() {
     window.clearTimeout(saveTimers.current.get(item.id))
     saveTimers.current.delete(item.id)
     setLog((prev) => prev && { ...prev, items: prev.items.filter((other) => other.id !== item.id) })
-    deleteMealItem(item.id).catch(() => setError(TA.failed))
+    deleteMealItem(item.id).catch(() => setError(TEXT.failed))
   }
 
   async function done() {
@@ -87,7 +87,7 @@ export function MealReviewScreen() {
       await confirmMealLog(logId)
       navigate('/food', { replace: true })
     } catch {
-      setError(TA.failed)
+      setError(TEXT.failed)
       setBusy(false)
     }
   }
@@ -100,11 +100,11 @@ export function MealReviewScreen() {
 
   if (!log) {
     return (
-      <div className="screen food-screen" lang="ta">
+      <div className="screen food-screen">
         {error ? <div className="error-banner">{error}</div> : <div className="spinner" />}
         {error && (
           <button className="btn-secondary" onClick={() => navigate('/food', { replace: true })}>
-            {TA.backToFood}
+            {TEXT.backToFood}
           </button>
         )}
       </div>
@@ -113,12 +113,12 @@ export function MealReviewScreen() {
 
   if (log.status === 'processing') {
     return (
-      <div className="screen food-screen food-wait" lang="ta">
+      <div className="screen food-screen food-wait">
         <div className="spinner" />
-        <h1 className="food-wait__title">{TA.workingOut}</h1>
-        <p className="food-wait__hint">{TA.workingOutHint}</p>
+        <h1 className="food-wait__title">{TEXT.workingOut}</h1>
+        <p className="food-wait__hint">{TEXT.workingOutHint}</p>
         <button className="btn-secondary" onClick={() => navigate('/food', { replace: true })}>
-          {TA.backToFood}
+          {TEXT.backToFood}
         </button>
       </div>
     )
@@ -126,29 +126,29 @@ export function MealReviewScreen() {
 
   if (log.status === 'failed') {
     return (
-      <div className="screen food-screen food-wait" lang="ta">
-        <h1 className="food-wait__title">{TA.tryThatAgain}</h1>
+      <div className="screen food-screen food-wait">
+        <h1 className="food-wait__title">{TEXT.tryThatAgain}</h1>
         <p className="food-wait__hint">{MEAL_LOG_ERRORS[log.error ?? 'failed']}</p>
         <button className="btn-primary" disabled={busy} onClick={() => void recordAgain()}>
-          <Icon name="mic" size={20} /> {TA.recordAgain}
+          <Icon name="mic" size={20} /> {TEXT.recordAgain}
         </button>
       </div>
     )
   }
 
   return (
-    <div className="screen food-screen" lang="ta">
-      <h1 className="screen-title food-screen__title">{TA.heard}</h1>
-      <p className="food-screen__lead">{TA.heardLead}</p>
+    <div className="screen food-screen">
+      <h1 className="screen-title food-screen__title">{TEXT.heard}</h1>
+      <p className="food-screen__lead">{TEXT.heardLead}</p>
       {error && <div className="error-banner">{error}</div>}
 
       {log.items.length === 0 &&
         (log.skipped_meals?.length ? (
           <p className="food-screen__empty">
-            {TA.skippedMeals(log.skipped_meals.map((meal) => MEAL_LABELS[meal]).join(', '))}
+            {TEXT.skippedMeals(log.skipped_meals.map((meal) => MEAL_LABELS[meal]).join(', '))}
           </p>
         ) : (
-          <p className="food-screen__empty">{TA.nothingLeft}</p>
+          <p className="food-screen__empty">{TEXT.nothingLeft}</p>
         ))}
       <div className="food-review">
         {log.items.map((item) => (
@@ -156,11 +156,11 @@ export function MealReviewScreen() {
             <button className="food-card__main" onClick={() => navigate(`/food/item/${item.id}`)}>
               <span className="food-card__name">{dishName(item)}</span>
               <span className="food-card__meta">
-                {item.needs_review ? TA.newDish : TA.proteinG(item.protein_g)}
+                {item.needs_review ? TEXT.newDish : TEXT.proteinG(item.protein_g)}
               </span>
-              {item.assumed && <span className="food-card__guess">{TA.guessed}</span>}
+              {item.assumed && <span className="food-card__guess">{TEXT.guessed}</span>}
             </button>
-            <button className="food-card__remove" onClick={() => remove(item)} aria-label={TA.removeThing(dishName(item))}>
+            <button className="food-card__remove" onClick={() => remove(item)} aria-label={TEXT.removeThing(dishName(item))}>
               <Icon name="close" size={18} />
             </button>
             <div className="food-stepper">
@@ -168,7 +168,7 @@ export function MealReviewScreen() {
                 className="food-stepper__button"
                 onClick={() => step(item, -1)}
                 disabled={nextQuantity(item, -1) === null}
-                aria-label={TA.less(dishName(item))}
+                aria-label={TEXT.less(dishName(item))}
               >
                 <Icon name="minus" size={22} />
               </button>
@@ -179,7 +179,7 @@ export function MealReviewScreen() {
                 className="food-stepper__button"
                 onClick={() => step(item, 1)}
                 disabled={nextQuantity(item, 1) === null}
-                aria-label={TA.more(dishName(item))}
+                aria-label={TEXT.more(dishName(item))}
               >
                 <Icon name="plus" size={22} />
               </button>
@@ -190,10 +190,10 @@ export function MealReviewScreen() {
 
       <div className="food-screen__actions">
         <button className="btn-primary" disabled={busy} onClick={() => void done()}>
-          <Icon name="check" size={20} /> {TA.done}
+          <Icon name="check" size={20} /> {TEXT.done}
         </button>
         <button className="btn-secondary" disabled={busy} onClick={() => void recordAgain()}>
-          {TA.recordAgain}
+          {TEXT.recordAgain}
         </button>
       </div>
     </div>
