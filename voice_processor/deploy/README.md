@@ -83,6 +83,6 @@ Install exactly like the weight jobs, with `diet-summaries.service` /
 
 ```sh
 .venv/bin/python -m voice_processor.diet_summaries --weekly --dry-run --user-id <id>   # fact sheet only, no Claude
-.venv/bin/python -m voice_processor.diet_summaries --preview --user-id <id>   # Sonnet's script, printed; no voice, nothing stored or sent
+.venv/bin/python -m voice_processor.diet_summaries --preview --user-id <id> [--week YYYY-MM-DD]   # Sonnet's script, printed; no voice, nothing stored or sent
 journalctl -u diet-summaries.service --since today
 ```

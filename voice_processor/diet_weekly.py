@@ -143,12 +143,13 @@ def build_fact_sheet(client: Dict[str, Any], week: date, repo: DietWeeklyReposit
 
 def handle(client: Dict[str, Any], local_now: datetime, repo: DietWeeklyRepository, diet_repo: DietRepository,
            get_sender, window_open, force: bool = False, dry_run: bool = False, preview: bool = False,
-           mode: Optional[str] = None) -> str:
-    """One client's weekly note; returns what happened."""
+           mode: Optional[str] = None, week: Optional[date] = None) -> str:
+    """One client's weekly note; returns what happened. `week` (a Monday)
+    picks the week for a forced run or preview; otherwise the current one."""
     mode = mode or weekly_mode()
     user_id, phone = client["user_id"], client.get("whatsapp_number")
     if force or preview:
-        week = rules.week_start(local_now.date())
+        week = rules.week_start(week or local_now.date())
     else:
         week = due_week(local_now)
         if week is None:
@@ -202,7 +203,7 @@ def handle(client: Dict[str, Any], local_now: datetime, repo: DietWeeklyReposito
 
 def run(force: bool = False, dry_run: bool = False, user_id: Optional[str] = None, preview: bool = False,
         repo: Optional[DietWeeklyRepository] = None, diet_repo: Optional[DietRepository] = None,
-        weight_repo: Optional[WeightRepository] = None, sender=None) -> Dict[str, int]:
+        weight_repo: Optional[WeightRepository] = None, sender=None, week: Optional[date] = None) -> Dict[str, int]:
     weight_repo = weight_repo or WeightRepository()
     repo = repo or DietWeeklyRepository(weight_repo.client)
     diet_repo = diet_repo or DietRepository(weight_repo.client)
@@ -217,7 +218,7 @@ def run(force: bool = False, dry_run: bool = False, user_id: Optional[str] = Non
     for client in weight_repo.list_tracked_profiles(user_id):
         try:
             key = handle(client, now_in(client.get("timezone")), repo, diet_repo, get_sender,
-                         weight_repo.reply_window_open, force=force, dry_run=dry_run, preview=preview)
+                         weight_repo.reply_window_open, force=force, dry_run=dry_run, preview=preview, week=week)
         except Exception:
             logger.exception("Weekly diet note failed for user_id=%s", client.get("user_id"))
             key = FAILED
