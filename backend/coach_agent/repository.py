@@ -188,3 +188,16 @@ class CoachAgentRepository:
             .data
         )
         return {row["id"]: row for row in rows}
+
+    def get_suggestion_statuses(self, suggestion_ids: List[int]) -> Dict[int, str]:
+        """id -> current status, for showing live statuses next to a stored list."""
+        if not suggestion_ids:
+            return {}
+        rows = (
+            self.client.table("exercise_suggestions")
+            .select("id, status")
+            .in_("id", sorted(set(suggestion_ids)))
+            .execute()
+            .data
+        )
+        return {row["id"]: row["status"] for row in rows}
