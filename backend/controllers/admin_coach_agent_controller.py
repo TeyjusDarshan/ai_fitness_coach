@@ -17,11 +17,11 @@ from flask import Blueprint, jsonify
 
 from backend.auth import require_admin
 from backend.client_summary.repository import ClientSummaryRepository
+from backend.coach_agent.apply import ApplyError, ApplyWriteError, apply_suggestion, session_status
 from backend.coach_agent.context import SummaryNeededError, build_context
 from backend.coach_agent.repository import CoachAgentRepository
 from backend.coach_agent.validate import validate_suggestions
-from backend.controllers.admin_monitor_controller import _swapped_exercise, exercise_repo, plan_repo
-from backend.repository.workout_plan_repository import app_today, workout_status
+from backend.controllers.admin_monitor_controller import exercise_repo, plan_repo
 
 
 class _LazyAgent:
@@ -97,12 +97,6 @@ def _run_payload(run: Dict[str, Any]) -> Dict[str, Any]:
     }
 
 
-def _session_status(session: Dict[str, Any]) -> str:
-    plan = session.get("plans") or {}
-    status, _ = workout_status(session, app_today(), plan_closed=bool(plan.get("completed")))
-    return status
-
-
 @admin_coach_agent_bp.post("/api/admin/sessions/<int:session_id>/suggestions")
 @require_admin
 def create_suggestions(session_id):
@@ -113,7 +107,7 @@ def create_suggestions(session_id):
         return jsonify({"error": f"Workout {session_id} not found."}), 404
     if session.get("kind") == "cardio":
         return jsonify({"error": "The AI coach only reviews strength workouts."}), 409
-    status = _session_status(session)
+    status = session_status(session)
     if status != "scheduled":
         return jsonify({"error": f"Only upcoming workouts can be reviewed (this one is {status})."}), 409
 
@@ -167,53 +161,12 @@ def accept_suggestion(suggestion_id):
     if suggestion["status"] != "pending":
         return jsonify({"error": f"This suggestion is already {suggestion['status']}."}), 409
 
-    row = plan_repo.get_session_exercise_for_edit(suggestion["session_exercise_id"])
-    if row is None:
-        return jsonify({"error": "That exercise no longer exists."}), 409
-    status = _session_status(row.get("sessions") or {})
-    if status != "scheduled":
-        return jsonify({"error": f"Only upcoming workouts can be changed (this one is {status})."}), 409
-    if row.get("session_exercise_set_logs"):
-        return jsonify({"error": "She has already logged sets for this exercise."}), 409
-    before = suggestion["before"]
-    if (
-        row.get("skipped")
-        or row.get("exercise_id") != before.get("exercise_id")
-        or row.get("sets") != before.get("sets")
-        or str(row.get("reps")) != str(before.get("reps"))
-    ):
-        return jsonify({"error": "This exercise was changed after the suggestion was made. Ask the AI coach again."}), 409
-
-    action = suggestion["action"]
-    session_exercise_id = suggestion["session_exercise_id"]
-    exercise_update: Dict[str, Any] = {"id": session_exercise_id}
     try:
-        if action == "skip":
-            plan_repo.set_session_exercise_skipped(session_exercise_id, True, suggestion["reason"])
-            exercise_update.update({"skipped": True, "skip_reason": suggestion["reason"]})
-        elif action == "adjust":
-            plan_repo.update_session_exercise_prescription(
-                session_exercise_id, suggestion["proposed_sets"], suggestion["proposed_reps"]
-            )
-            exercise_update.update({"sets": suggestion["proposed_sets"], "reps": suggestion["proposed_reps"]})
-        elif action in ("progress", "regress"):
-            swap = exercise_repo.get_exercise(suggestion["proposed_exercise_id"])
-            if swap is None:
-                return jsonify({"error": "The suggested exercise no longer exists."}), 409
-            plan_repo.update_session_exercise_prescription(
-                session_exercise_id, suggestion["proposed_sets"], suggestion["proposed_reps"], exercise=swap
-            )
-            exercise_update.update({
-                "sets": suggestion["proposed_sets"],
-                "reps": suggestion["proposed_reps"],
-                "exercise": _swapped_exercise(swap),
-            })
-        else:
-            return jsonify({"error": "This suggestion makes no change."}), 409
-        coach_repo.set_suggestion_status(suggestion_id, "accepted")
-    except Exception:
-        logger.exception("Failed to apply suggestion_id=%s", suggestion_id)
-        return jsonify({"error": "Failed to apply the suggestion."}), 500
+        exercise_update = apply_suggestion(plan_repo, coach_repo, exercise_repo, suggestion)
+    except ApplyWriteError as exc:
+        return jsonify({"error": exc.message}), 500
+    except ApplyError as exc:
+        return jsonify({"error": exc.message}), 409
     return jsonify({"id": suggestion_id, "status": "accepted", "exercise": exercise_update}), 200
 
 
