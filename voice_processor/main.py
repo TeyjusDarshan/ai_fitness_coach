@@ -9,6 +9,8 @@ Every event names the processor that handles it in `target`
   neither (router.handle_inbound)
 - diet       -> a food recording from the PWA worked out into dishes
   (diet/pipeline.py)
+- progression_review -> a finished plan: next week's plan, the AI Coach's
+  changes and a voice note (voice_processor/plan_review.py)
 
 Messages are handled one at a time, in the order they're polled.
 

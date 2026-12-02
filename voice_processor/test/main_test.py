@@ -5,7 +5,7 @@ import json
 from unittest.mock import MagicMock
 
 from voice_processor import main, processors
-from voice_processor.consumer import TARGET_DIET, TARGET_ROUTER, TARGET_SUMMARIZER
+from voice_processor.consumer import TARGET_DIET, TARGET_PROGRESSION_REVIEW, TARGET_ROUTER, TARGET_SUMMARIZER
 
 
 def test_every_target_has_its_own_processor(monkeypatch):
@@ -25,7 +25,7 @@ def test_every_target_has_its_own_processor(monkeypatch):
     calls.summarizer.assert_called_once_with(workout_repo, summarizer)
     calls.router.assert_called_once_with(workout_repo, diet_repo, routed)
     calls.diet.assert_called_once_with(diet_repo, 12, processors.transcribe_meal_log)
-    assert set(registry) == {TARGET_SUMMARIZER, TARGET_ROUTER, TARGET_DIET}
+    assert set(registry) == {TARGET_SUMMARIZER, TARGET_ROUTER, TARGET_DIET, TARGET_PROGRESSION_REVIEW}
 
 
 def test_a_bad_event_or_unknown_target_is_skipped():

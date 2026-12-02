@@ -61,3 +61,30 @@ Install exactly like the meal reminders, with `weight-jobs.service` /
 .venv/bin/python -m voice_processor.weight_jobs --due --dry-run --user-id <id>
 journalctl -u weight-jobs.service --since today
 ```
+
+# Weekly plan review timer (VM)
+
+`progression-jobs.timer` runs `python -m voice_processor.progression_jobs --due`
+every 15 minutes (see `voice_processor/progression_jobs.py`). Each pass queues a
+review for every plan whose workouts are all done or missed and whose feedback
+wait is over (publishing a `progression_review` event for the Kafka consumer,
+which progresses the plan, runs the AI Coach and writes the voice note),
+republishes reviews stuck for 30 minutes, and sends finished voice notes
+between 08:00 and 20:00 her time while her WhatsApp window is open (otherwise
+the note is only shown in the app). The consumer (`voice_processor.main`) must
+be running: it does the heavy work.
+
+Environment (in the same `.env`):
+
+- `PLAN_REVIEW_MODE` — `shadow` (default: the review is computed and stored
+  for the coach to check; nothing is applied to her plan and nothing is sent)
+  or `live` (AI changes are applied, undoable by the coach, and the voice note is sent).
+
+Install exactly like the meal reminders, with `progression-jobs.service` /
+`progression-jobs.timer`. Try it:
+
+```sh
+.venv/bin/python -m voice_processor.progression_jobs --due --dry-run               # what would be queued, republished or sent
+.venv/bin/python -m voice_processor.progression_jobs --due --dry-run --user-id <id>
+journalctl -u progression-jobs.service --since today
+```

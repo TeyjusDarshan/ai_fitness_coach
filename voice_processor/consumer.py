@@ -14,6 +14,7 @@ USER_CONVERSATION_TOPIC = "user-conversation"
 TARGET_SUMMARIZER = "summarizer"
 TARGET_ROUTER = "router"
 TARGET_DIET = "diet"
+TARGET_PROGRESSION_REVIEW = "progression_review"
 
 # Kept from when this package was workout_analysis_consumer: the group's
 # committed offsets live under this id, and a new id (with
