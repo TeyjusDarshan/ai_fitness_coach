@@ -323,7 +323,7 @@ def test_fact_sheet_has_the_key_lines():
     assert lines[2].startswith("weight: on_track") and "68.4 kg" in lines[2] and "-0.5 kg" in lines[2]
     assert "6 readings" in lines[2]
     assert lines[3] == "food week: 5 full days of 5 logged"
-    assert any(l.startswith("on target:") for l in lines)
+    assert any(l.startswith("not flagged:") for l in lines)
     assert any(l.startswith("flag 1: ") for l in lines)
     assert any(l.startswith("  source: Fresh coconut (grated) ") and "Idli 5×" in l for l in lines)
     assert "{" not in text
@@ -340,7 +340,7 @@ def test_fact_sheet_not_enough_data():
     facts = week_facts(week_of_full_days(2), MONDAY, TARGETS, "maintain", None)
     text = render_fact_sheet(facts, None, CLIENT)
     assert "food: not enough full days (2 of 7; needs 4)" in text
-    assert "flag 1" not in text and "on target" not in text
+    assert "flag 1" not in text and "not flagged:" not in text
 
 
 def test_fact_sheet_nothing_flagged_and_on_target_values():
@@ -354,7 +354,7 @@ def test_fact_sheet_nothing_flagged_and_on_target_values():
     assert facts.flags == [] and facts.enough_data
     text = render_fact_sheet(facts, None, CLIENT)
     assert "food: nothing flagged" in text
-    assert "on target: calories 1800/1800 kcal, protein 60/60 g, fibre 25/25 g, carbs 225/225 g, fat 60/60 g" in text
+    assert "not flagged: calories 1800/1800 kcal, protein 60/60 g, fibre 25/25 g, carbs 225/225 g, fat 60/60 g" in text
 
 
 def test_fact_sheet_eats_non_veg_and_veg():
@@ -370,3 +370,16 @@ def test_fact_sheet_flag_line_shows_value_limit_and_target():
     text = render_fact_sheet(facts, None, CLIENT)
     assert "flag 1: protein under: " in text or "flag 1: fibre under: " in text or "flag 1: calories under: " in text
     assert "(target " in text
+
+
+def test_share_flags_need_a_real_day_of_food():
+    """One coconut chutney on a near-empty day isn't "too much saturated fat"."""
+    targets = {"energy_kcal": 1620, "protein_g": 72, "fibre_g": 25, "carbs_g": 232, "fat_g": 45}
+    totals = {"energy_kcal": 214, "protein_g": 25, "carbs_g": 12, "fat_g": 8, "fibre_g": 1,
+              "saturated_fat_g": 3, "added_sugar_g": 10}
+    nutrients = {flag.nutrient for flag in insights.flags_for(totals, targets, "lose", 1300, partial=True)}
+    assert insights.SAT_FAT not in nutrients and insights.ADDED_SUGAR not in nutrients
+    totals["energy_kcal"] = insights.SHARE_FLAG_MIN_KCAL
+    totals["saturated_fat_g"] = 10
+    nutrients = {flag.nutrient for flag in insights.flags_for(totals, targets, "lose", 1300, partial=True)}
+    assert insights.SAT_FAT in nutrients

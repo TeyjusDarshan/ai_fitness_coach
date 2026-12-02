@@ -1,0 +1,12 @@
+# Starts diet-summaries.service every 15 minutes (:00, :15, :30, :45).
+[Unit]
+Description=Diet summaries, every 15 minutes
+
+[Timer]
+OnCalendar=*:0/15
+Unit=diet-summaries.service
+# A missed slot is skipped, not sent late, so nothing needs to run on boot.
+Persistent=false
+
+[Install]
+WantedBy=timers.target

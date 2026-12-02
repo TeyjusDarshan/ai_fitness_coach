@@ -45,8 +45,12 @@ FIBRE_UNDER = 0.80
 SAT_FAT_MAX_SHARE = 0.10
 CARBS_UNDER = 0.85
 ADDED_SUGAR_MAX_SHARE = 0.10
+# Saturated fat and added sugar are judged as a share of what she ate, which
+# is noise on a near-empty day (one chutney = "over"): judged from this much.
+SHARE_FLAG_MIN_KCAL = 400
 MIN_FULL_DAYS = 4          # a week with fewer full days gets no nutrition verdict
 TOP_CONTRIBUTORS = 3       # ingredients listed per flagged nutrient in the fact sheet
+PROTEIN_HINT_SHARE = 0.10  # a source this big a share of her protein gets the "also N% of her protein" hint
 
 ADDED_SUGAR_CATEGORIES = ("sweetener", "sweetener_alt")
 ADDED_SUGAR_NAMES = (
@@ -236,7 +240,7 @@ def flags_for(
         add(FIBRE, UNDER, fibre_target * FIBRE_UNDER, fibre_target)
 
     # Fat-based limits are shares of the calories she actually ate.
-    if kcal > 0 and totals.get(SAT_FAT, 0.0) * 9 > SAT_FAT_MAX_SHARE * kcal:
+    if kcal >= SHARE_FLAG_MIN_KCAL and totals.get(SAT_FAT, 0.0) * 9 > SAT_FAT_MAX_SHARE * kcal:
         add(SAT_FAT, OVER, SAT_FAT_MAX_SHARE * kcal / 9, None)
 
     carbs_target = targets.get(CARBS)
@@ -244,7 +248,7 @@ def flags_for(
     if carbs_target and not low_calories and totals.get(CARBS, 0.0) < carbs_target * CARBS_UNDER:
         add(CARBS, UNDER, carbs_target * CARBS_UNDER, carbs_target)
 
-    if kcal > 0 and totals.get(ADDED_SUGAR, 0.0) * 4 > ADDED_SUGAR_MAX_SHARE * kcal:
+    if kcal >= SHARE_FLAG_MIN_KCAL and totals.get(ADDED_SUGAR, 0.0) * 4 > ADDED_SUGAR_MAX_SHARE * kcal:
         add(ADDED_SUGAR, OVER, ADDED_SUGAR_MAX_SHARE * kcal / 4, None)
 
     if partial:
@@ -391,7 +395,7 @@ def _flag_lines(number: int, flag: Flag, contributors: List[Contributor]) -> Lis
     for contributor in contributors:
         dishes = ", ".join(f"{dish} {times}×" for dish, times in contributor.dishes.items())
         source = f"  source: {contributor.ingredient} {round(contributor.share * 100)}% — {dishes}"
-        if flag.nutrient != PROTEIN and contributor.protein_share >= 0.01:
+        if flag.nutrient != PROTEIN and contributor.protein_share >= PROTEIN_HINT_SHARE:
             source += f", also {round(contributor.protein_share * 100)}% of her protein"
         lines.append(source)
     return lines
@@ -408,7 +412,7 @@ def render_fact_sheet(
         weight: <weight_weeks outcome, this week's avg, last week's, change, readings>
                 (or "weight: no weekly result")
         food week: <full_days> full days of <days_logged> logged
-        on target: protein 73/72 g, …
+        not flagged: protein 73/72 g, … (within the rules, not necessarily exactly on target)
         flag 1: <nutrient> <direction>: <value> vs <limit> (<target>)
           source: <ingredient> <share>% — <dish> <n>×, <dish> <n>×[, also <p>% of her protein]
         flag 2: …
@@ -432,7 +436,7 @@ def render_fact_sheet(
         for key in _ON_TARGET_KEYS if key not in flagged and facts.targets.get(key)
     ]
     if on_target:
-        lines.append("on target: " + ", ".join(on_target))
+        lines.append("not flagged: " + ", ".join(on_target))
     if not facts.flags:
         lines.append("food: nothing flagged")
     for number, flag in enumerate(facts.flags, 1):

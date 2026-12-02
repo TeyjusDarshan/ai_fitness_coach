@@ -10,7 +10,9 @@
 
 Both only while her WhatsApp 24-hour window is open. Options: --dry-run
 (print decisions; nothing stored or sent), --user-id (one client),
---daily / --weekly (run that job for everyone now, regardless of the time).
+--daily / --weekly (run that job for everyone now, regardless of the time),
+--preview (the weekly note's script from Sonnet, printed: ignores time and
+window, no voice note, nothing stored or sent; recorded as dry_run_ spend).
 """
 import argparse
 import logging
@@ -22,10 +24,12 @@ logger = logging.getLogger(__name__)
 
 
 def run(due: bool = True, daily: bool = False, weekly: bool = False, dry_run: bool = False,
-        user_id: Optional[str] = None) -> Dict[str, Dict[str, int]]:
+        user_id: Optional[str] = None, preview: bool = False) -> Dict[str, Dict[str, int]]:
     """With `due`, each job decides by each client's local time; `daily` /
     `weekly` force that job now."""
     results: Dict[str, Dict[str, int]] = {}
+    if preview:
+        return {"weekly": diet_weekly.run(preview=True, user_id=user_id)}
     if due or daily:
         try:
             results["daily"] = diet_daily.run(force=daily, dry_run=dry_run, user_id=user_id)
@@ -46,10 +50,12 @@ def main() -> None:
     which.add_argument("--due", action="store_true", help="what's due by each client's local time (the timer)")
     which.add_argument("--daily", action="store_true", help="the daily text for everyone, now")
     which.add_argument("--weekly", action="store_true", help="the weekly note for everyone, now")
+    which.add_argument("--preview", action="store_true", help="print the weekly script from Sonnet; nothing stored or sent")
     parser.add_argument("--dry-run", action="store_true", help="print decisions; store and send nothing")
     parser.add_argument("--user-id", help="only this client")
     args = parser.parse_args()
-    print(run(due=args.due, daily=args.daily, weekly=args.weekly, dry_run=args.dry_run, user_id=args.user_id))
+    print(run(due=args.due, daily=args.daily, weekly=args.weekly, dry_run=args.dry_run, user_id=args.user_id,
+              preview=args.preview))
 
 
 if __name__ == "__main__":

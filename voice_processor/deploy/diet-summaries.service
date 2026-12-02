@@ -1,0 +1,19 @@
+# One diet-summaries pass, started every 15 minutes by diet-summaries.timer:
+# the 22:00 daily food text and the Sunday 20:00 weekly voice note (her time).
+# Runs once and exits. See voice_processor/diet_summaries.py.
+#
+# Set WorkingDirectory, EnvironmentFile, User and the python path to the same
+# values as the voice processor's own service (the Kafka consumer) on the VM.
+[Unit]
+Description=Diet summaries: daily food text and weekly voice note
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=REPLACE_WITH_SERVICE_USER
+WorkingDirectory=/REPLACE/WITH/REPO/ROOT
+EnvironmentFile=/REPLACE/WITH/REPO/ROOT/.env
+ExecStart=/REPLACE/WITH/REPO/ROOT/.venv/bin/python -m voice_processor.diet_summaries --due
+# Shorter than the timer's interval, so passes never overlap.
+TimeoutStartSec=840
