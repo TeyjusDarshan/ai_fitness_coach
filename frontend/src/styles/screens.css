@@ -5449,3 +5449,81 @@ body.with-bottom-nav .corner-leaves--page {
   font-weight: 600;
   color: var(--heading);
 }
+
+/* Her weekly plan review on the dashboard */
+.plan-review-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 16px 18px;
+  border-radius: 26px;
+  background: var(--accent-soft);
+  box-shadow: var(--shadow-card);
+}
+.plan-review-card__title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  font-size: 18px;
+  color: var(--heading);
+}
+.plan-review-card audio {
+  width: 100%;
+}
+.plan-review-card__list {
+  margin: 0;
+  padding-left: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  line-height: 1.4;
+  color: var(--ink);
+}
+.plan-review-card__empty {
+  margin: 0;
+  color: var(--ink-secondary);
+}
+
+/* Weekly review in Monitor clients */
+.weekly-review__item {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px;
+  border-radius: var(--radius-md);
+  background: var(--surface-alt);
+}
+.weekly-review__head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.weekly-review__note {
+  margin: 0;
+  line-height: 1.45;
+}
+.weekly-review__highlights {
+  margin: 0;
+  padding-left: 18px;
+  font-size: 14px;
+}
+.weekly-review__change {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 10px;
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  border-left: 4px solid var(--hairline);
+}
+.weekly-review__change--marked {
+  border-left-color: var(--warning);
+}
+.weekly-review__line {
+  display: flex;
+  gap: 6px;
+  align-items: baseline;
+  flex-wrap: wrap;
+}

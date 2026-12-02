@@ -172,6 +172,30 @@ export interface Dashboard {
   points: number
   // Which week of training the current plan is (1 for her first plan).
   week_number: number
+  // Her week is over and the next one is being prepared.
+  next_plan_pending?: boolean
+}
+
+// One entry of her weekly plan review: an exercise that changed for next week.
+export interface PlanReviewChange {
+  session_exercise_id: number
+  day_number: number | null
+  before: { name: string; sets: number | null; reps: string | null; skipped?: boolean } | null
+  after: { name: string; sets: number | null; reps: string | null; skipped?: boolean }
+  // The progression engine's reason code ("injury", "easy", ...).
+  reason: string | null
+  ai: { action: string; reason: string | null } | null
+}
+
+// GET /users/<id>/plan-review: the note about her new week (review is null
+// when there is none to show).
+export interface PlanReview {
+  id: number
+  new_plan_id: number
+  note_text: string | null
+  audio_url: string | null
+  seen_at: string | null
+  changes: PlanReviewChange[]
 }
 
 // One page of GET /users/<id>/past-workouts, plus the totals across every page.

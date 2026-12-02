@@ -105,10 +105,17 @@ class CoachAgentRepository:
     # ---------- suggestion runs ----------
 
     def save_run(
-        self, session_id: int, user_id: str, overview: str, model: str, suggestions: List[Dict[str, Any]]
+        self,
+        session_id: int,
+        user_id: str,
+        overview: str,
+        model: str,
+        suggestions: List[Dict[str, Any]],
+        plan_review_id: Optional[int] = None,
     ) -> Dict[str, Any]:
         """Store a run and its suggestions; the session's earlier pending
-        suggestions become superseded. Returns the run with its rows."""
+        suggestions become superseded. `plan_review_id` links a run made by the
+        weekly plan review (null = the coach clicked). Returns the run with its rows."""
         earlier_runs = (
             self.client.table("coach_suggestion_runs").select("id").eq("session_id", session_id).execute().data
         )
@@ -120,9 +127,12 @@ class CoachAgentRepository:
                 .eq("status", "pending")
                 .execute()
             )
+        values: Dict[str, Any] = {"session_id": session_id, "user_id": user_id, "overview": overview, "model": model}
+        if plan_review_id is not None:
+            values["plan_review_id"] = plan_review_id
         run = (
             self.client.table("coach_suggestion_runs")
-            .insert({"session_id": session_id, "user_id": user_id, "overview": overview, "model": model})
+            .insert(values)
             .execute()
             .data[0]
         )
@@ -178,3 +188,16 @@ class CoachAgentRepository:
             .data
         )
         return {row["id"]: row for row in rows}
+
+    def get_suggestion_statuses(self, suggestion_ids: List[int]) -> Dict[int, str]:
+        """id -> current status, for showing live statuses next to a stored list."""
+        if not suggestion_ids:
+            return {}
+        rows = (
+            self.client.table("exercise_suggestions")
+            .select("id, status")
+            .in_("id", sorted(set(suggestion_ids)))
+            .execute()
+            .data
+        )
+        return {row["id"]: row["status"] for row in rows}

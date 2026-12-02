@@ -32,8 +32,10 @@ from backend.controllers.admin_client_summary_controller import admin_client_sum
 from backend.controllers.admin_cost_controller import admin_cost_bp
 from backend.controllers.admin_monitor_controller import admin_monitor_bp
 from backend.controllers.admin_plan_controller import admin_plan_bp
+from backend.controllers.admin_plan_review_controller import admin_plan_review_bp
 from backend.controllers.auth_controller import auth_bp, signed_in_user
 from backend.controllers.diet_controller import diet_bp
+from backend.controllers.plan_review_controller import plan_review_bp
 from backend.controllers.weight_controller import weight_bp
 from backend.controllers.whatsapp_webhook_controller import whatsapp_webhook_bp
 from backend.repository.workout_plan_repository import (
@@ -69,6 +71,8 @@ app.register_blueprint(admin_client_summary_bp)
 app.register_blueprint(admin_cost_bp)
 app.register_blueprint(diet_bp)
 app.register_blueprint(weight_bp)
+app.register_blueprint(plan_review_bp)
+app.register_blueprint(admin_plan_review_bp)
 plan_repo = WorkoutPlanRepository()
 
 
@@ -270,6 +274,7 @@ def _dashboard_body(user_id):
 
     plan = existing["plan"]
     sessions = existing["sessions"]
+    readiness = existing.get("readiness")
     today = app_today()
     # Rest days have no session row; date them from the plan's start (day 1).
     plan_start = min(
@@ -321,6 +326,9 @@ def _dashboard_body(user_id):
         "workouts": _dashboard_workouts(user_id, existing, today),
         "points": plan_repo.count_completed_sessions(user_id) * POINTS_PER_WORKOUT,
         "week_number": plan_repo.week_number(user_id, existing["id"]),
+        # Every session is done or missed but the plan isn't closed yet: the
+        # weekly plan review is preparing next week.
+        "next_plan_pending": bool(readiness and readiness.resolved and not existing["completed"]),
     }
 
 

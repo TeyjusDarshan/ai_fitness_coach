@@ -11,6 +11,8 @@ from unittest.mock import MagicMock
 
 import pytest
 
+from backend.plan_review.readiness import Readiness
+
 TODAY = date(2026, 10, 13)
 
 
@@ -823,3 +825,24 @@ def test_app_start_survives_a_failing_dashboard(app_module, sign_in, start_mocks
 
 def test_app_start_needs_a_session(app_module):
     assert app_module.app.test_client().get("/api/app/start").status_code == 401
+
+
+@pytest.mark.parametrize("readiness, expected", [
+    (None, False),
+    (Readiness(False, None, False, None), False),
+    (Readiness(False, None, True, None), True),
+    (Readiness(True, "timeout", True, None), True),
+])
+def test_dashboard_next_plan_pending_follows_readiness(app_module, sign_in, monkeypatch, readiness, expected):
+    plan = {"plan_type": "3_day", "plan_selection_reason": None, "medical_clearance_warning": None,
+            "coach_notes": None, "safety_summary": None, "schedule": [_schedule_day(1, False, 11, "2026-10-12")]}
+    existing = {"id": 7, "completed": False, "plan": plan, "workouts": [],
+                "sessions": {1: {"id": 11, "scheduled_date": "2026-10-12", "started_at": "x", "completed_at": "x"}}}
+    if readiness is not None:
+        existing["readiness"] = readiness
+    monkeypatch.setattr(app_module.plan_repo, "get_unfinished_plan", MagicMock(return_value=existing))
+    monkeypatch.setattr(app_module.plan_repo, "get_profile", MagicMock(return_value={}))
+
+    data = sign_in("usr_1").get("/api/users/usr_1/dashboard").get_json()
+
+    assert data["next_plan_pending"] is expected

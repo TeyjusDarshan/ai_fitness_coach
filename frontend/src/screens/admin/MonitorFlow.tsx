@@ -25,6 +25,7 @@ import { levelForCardioRating } from '../../components/effortLevels'
 import { allTimezones, cleanWhatsAppNumber, isValidWhatsAppNumber } from '../../timezones'
 import { humanize } from './planDraft'
 import { CoachSuggestions } from './CoachSuggestions'
+import { WeeklyReview } from './WeeklyReview'
 import { ClientFood } from './ClientFood'
 import { ClientSummaryPanel } from './ClientSummaryPanel'
 
@@ -223,6 +224,7 @@ function ClientDetail({
         initiallyEnabled={client.diet_enabled}
         onUnauthorized={onUnauthorized}
       />
+      <WeeklyReview key={`review-${client.user_id}`} adminKey={adminKey} userId={client.user_id} onUnauthorized={onUnauthorized} />
       <WorkoutSection title="Scheduled" workouts={workouts.scheduled} empty="Nothing scheduled.">
         {(w) => <WorkoutCard key={w.session_id} workout={w} adminKey={adminKey} onUnauthorized={onUnauthorized} />}
       </WorkoutSection>

@@ -11,6 +11,7 @@ import type {
   MealItemDetail,
   MealLog,
   PastWorkoutsPage,
+  PlanReview,
   SetLog,
   WeightOverview,
   WeightRange,
@@ -55,6 +56,15 @@ export async function request<T>(path: string, init?: RequestInit): Promise<T> {
 
 export function fetchDashboard(userId: string): Promise<Dashboard> {
   return request<Dashboard>(`/users/${encodeURIComponent(userId)}/dashboard`)
+}
+
+// The note and changes of her weekly plan review (null when there is none).
+export function fetchPlanReview(userId: string): Promise<{ review: PlanReview | null }> {
+  return request(`/users/${encodeURIComponent(userId)}/plan-review`)
+}
+
+export function markPlanReviewSeen(reviewId: number): Promise<{ id: number; seen_at: string }> {
+  return request(`/plan-reviews/${reviewId}/seen`, { method: 'POST' })
 }
 
 // Past workouts (completed or missed, every plan, newest first), a page at a

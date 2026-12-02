@@ -14,6 +14,7 @@ import logging
 
 from flask import Blueprint, jsonify, request
 
+from backend.coach_agent.apply import swapped_exercise as _swapped_exercise
 from backend.contact import DEFAULT_TIMEZONE, ContactError, clean_timezone, clean_whatsapp_number, is_duplicate_number_error
 from backend.auth import auth_repo, require_admin
 from backend.repository.workout_plan_repository import (
@@ -206,23 +207,6 @@ def _restore_skipped(session_exercise_id):
         logger.exception("Failed to restore session_exercise_id=%s", session_exercise_id)
         return jsonify({"error": "Failed to restore the exercise."}), 500
     return jsonify({"id": session_exercise_id, "skipped": False, "skip_reason": None}), 200
-
-
-def _swapped_exercise(exercise):
-    """The display fields of a swapped-in exercise, shaped like the
-    monitor's exercise entries so the PWA can update the card in place."""
-    low, high = exercise.get("min_reps"), exercise.get("max_reps")
-    return {
-        "exercise_id": exercise["id"],
-        "name": exercise["name"],
-        "movement_type": exercise["movement_type"],
-        "orientation": exercise["orientation"] or None,
-        "dominant": exercise["dominant"],
-        "is_time_based": exercise["is_time_based"],
-        "equipment": exercise["equipment"],
-        "video_url": exercise["video_url"] or None,
-        "rep_range": f"{low}-{high}" if low is not None and high is not None else None,
-    }
 
 
 @admin_monitor_bp.post("/api/admin/users/<user_id>/regenerate-plan")

@@ -31,6 +31,10 @@ from backend.cardio import (
     session_level,
     week_outcome,
 )
+from backend.plan_review.contract import (
+    REASON_ADVANCED, REASON_EASY, REASON_HARD, REASON_HELD, REASON_INJURY,
+    REASON_MISSED, REASON_PERIOD,
+)
 from backend.repository.workout_repository import WorkoutRepository
 
 load_dotenv()
@@ -223,6 +227,8 @@ def _flatten_session_exercises(sessions: List[dict]) -> List[dict]:
                 **row,
                 "day_number": session["day_number"],
                 "missed": not session.get("completed_at") or bool(row.get("skipped")),
+                # The day had only period history (see _progression_sources).
+                "period_only": bool(session.get("period_only")),
             })
     return rows
 
@@ -343,9 +349,11 @@ def _compute_progressed_reps(
     previous_row: Optional[Dict[str, Any]] = None,
     is_time_based: bool = False,
     max_reps: Optional[int] = None,
-) -> Tuple[List[int], bool]:
+) -> Tuple[List[int], bool, str]:
     """Next plan's per-set target reps list for one session_exercises row,
-    and whether it has outgrown the exercise (`advance`).
+    whether it has outgrown the exercise (`advance`), and why the engine
+    chose it (one of ENGINE_REASONS: injury, missed, period, hard, easy,
+    advanced, held).
 
     Driven by the reported RPE and by whether every set's target was hit:
       - RPE 10 (hard), or any set short of its prescribed reps: every set
@@ -394,10 +402,11 @@ def _compute_progressed_reps(
     sets = exercise_row.get("sets") or 1
     target_reps = _parse_target_reps(exercise_row.get("reps"), sets)
 
-    if injury_multiplier is not None and injury_multiplier < 1.0:
+    injured = injury_multiplier is not None and injury_multiplier < 1.0
+    if injured:
         rpe_bucket = RPE_HARD
     elif exercise_row.get("missed"):
-        return target_reps, False
+        return target_reps, False, (REASON_PERIOD if exercise_row.get("period_only") else REASON_MISSED)
     else:
         reported_rpe = (exercise_row.get("session_exercise_rpe") or {}).get("rpe")
         if reported_rpe is not None:
@@ -410,23 +419,27 @@ def _compute_progressed_reps(
     missed = bool(exercise_row.get("missed"))
     if rpe_bucket == RPE_HARD or not (missed or _hit_target(exercise_row)):
         base_reps = target_reps if missed else _performed_reps(exercise_row, target_reps)
-        return [max(PROGRESSION_MIN_REPS, r - hard_step) for r in base_reps], False
+        return (
+            [max(PROGRESSION_MIN_REPS, r - hard_step) for r in base_reps],
+            False,
+            REASON_INJURY if injured else REASON_HARD,
+        )
     if rpe_bucket == RPE_TOO_EASY:
         if max_reps is not None and min(target_reps) >= max_reps:
-            return target_reps, True
+            return target_reps, True, REASON_ADVANCED
         bumped = [r + easy_step for r in _performed_reps(exercise_row, target_reps)]
         if max_reps is not None:
             bumped = [min(r, max_reps) for r in bumped]
-        return bumped, False
+        return bumped, False, REASON_EASY
     if _held_target_two_weeks(exercise_row, previous_row):
         step = correct_step
     else:
-        return target_reps, False
+        return target_reps, False, REASON_HELD
     if max_reps is None:
-        return _bump_next_set(target_reps, step), False
+        return _bump_next_set(target_reps, step), False, REASON_ADVANCED
     if min(target_reps) >= max_reps:
-        return target_reps, True
-    return [min(r, max_reps) for r in _bump_next_set(target_reps, step)], False
+        return target_reps, True, REASON_ADVANCED
+    return [min(r, max_reps) for r in _bump_next_set(target_reps, step)], False, REASON_ADVANCED
 
 
 class WorkoutPlanRepository:
@@ -594,11 +607,14 @@ class WorkoutPlanRepository:
         """The user's unfinished plan with its reconstructed schedule.
 
         If every one of its sessions is resolved — completed, or missed
-        because its date passed (is_session_missed) — the plan is closed out
-        here and auto-progressed (mark_plan_completed), and the new plan is
-        returned instead. This is what moves a user on from a week whose last
-        session(s) they missed, without any scheduled job. The new plan never
-        starts in the past, so this closes at most one plan per call.
+        because its date passed (is_session_missed) — and the weekly plan
+        review is ready for it (plan_ready_to_progress: the last session was
+        missed, her questions are answered, or the feedback wait is over), the
+        plan is closed out here and auto-progressed (mark_plan_completed), and
+        the new plan is returned instead. This is the fallback for when the
+        progression job isn't running. While the review is still waiting the
+        old plan is returned. The new plan never starts in the past, so this
+        closes at most one plan per call. The result carries `readiness`.
         """
         plans = (
             self.client.table("plans")
@@ -615,10 +631,13 @@ class WorkoutPlanRepository:
         plan = plans[0]
 
         sessions = self._fetch_plan_sessions(plan["id"], PLAN_SESSIONS_SELECT)
+        from backend.plan_review.readiness import plan_ready_to_progress
+
         today = app_today()
-        if close_if_resolved and sessions and all(
-            s.get("completed_at") or is_session_missed(s, today) for s in sessions
-        ):
+        readiness = plan_ready_to_progress(
+            sessions, self.feedback_rounds([s["id"] for s in sessions]), datetime.now(timezone.utc), today
+        )
+        if close_if_resolved and readiness.ready:
             # None means a concurrent request closed it first — either way,
             # re-read whatever is unfinished now.
             self.mark_plan_completed(plan["id"])
@@ -627,6 +646,7 @@ class WorkoutPlanRepository:
         return {
             "id": plan["id"],
             "completed": plan["completed"],
+            "readiness": readiness,
             "plan": self._reconstruct_plan(plan, sessions),
             "workouts": self._workout_entries(plan, sessions),
             "sessions": {
@@ -640,6 +660,61 @@ class WorkoutPlanRepository:
                 for s in sessions
             },
         }
+
+    def feedback_rounds(self, session_ids: List[int]) -> Dict[int, List[dict]]:
+        """{session_id: [{"status", "expires_at"}]} — her follow-up question
+        rounds (session_clarifications) for these sessions; sessions with none
+        are absent."""
+        if not session_ids:
+            return {}
+        rows = (
+            self.client.table("session_clarifications")
+            .select("session_id, status, expires_at")
+            .in_("session_id", list(session_ids))
+            .execute()
+            .data
+        )
+        rounds: Dict[int, List[dict]] = {}
+        for row in rows:
+            rounds.setdefault(row["session_id"], []).append(
+                {"status": row["status"], "expires_at": row["expires_at"]}
+            )
+        return rounds
+
+    def list_unfinished_plans(self, user_id: Optional[str] = None) -> List[dict]:
+        """[{"plan": plans row, "sessions": [id, day_number, scheduled_date,
+        completed_at, kind]}] for every unfinished plan (one user's, or all)."""
+        query = self.client.table("plans").select("*").eq("completed", False)
+        if user_id is not None:
+            query = query.eq("user_id", user_id)
+        plans = query.execute().data
+        if not plans:
+            return []
+        sessions = (
+            self.client.table("sessions")
+            .select("id, plan_id, day_number, scheduled_date, completed_at, kind")
+            .in_("plan_id", [p["id"] for p in plans])
+            .execute()
+            .data
+        )
+        by_plan: Dict[int, List[dict]] = {}
+        for s in sessions:
+            by_plan.setdefault(s["plan_id"], []).append(
+                {k: s.get(k) for k in ("id", "day_number", "scheduled_date", "completed_at", "kind")}
+            )
+        return [
+            {"plan": p, "sessions": sorted(by_plan.get(p["id"], []), key=lambda s: s["day_number"])}
+            for p in plans
+        ]
+
+    def list_recently_closed_plans(self, since: datetime, user_id: Optional[str] = None) -> List[dict]:
+        """Plans closed (completed = true) at or after `since`."""
+        query = (
+            self.client.table("plans").select("*").eq("completed", True).gte("completed_at", since.isoformat())
+        )
+        if user_id is not None:
+            query = query.eq("user_id", user_id)
+        return query.execute().data
 
     def _fetch_plan_sessions(self, plan_id: int, select: str) -> List[dict]:
         return (
@@ -971,7 +1046,7 @@ class WorkoutPlanRepository:
         for session in source_sessions:
             latest = found[session["day_number"]]
             # No completed_at -> its rows count as missed, i.e. carry forward.
-            sources.append(latest[0] if latest else {**session, "completed_at": None})
+            sources.append(latest[0] if latest else {**session, "completed_at": None, "period_only": True})
         previous_rows = {
             (row["day_number"], row["exercise_id"]): row
             for earlier in found.values()
@@ -1040,6 +1115,10 @@ class WorkoutPlanRepository:
         if parent_id is None:
             raise PlanRegenerationError(
                 "This is the client's first plan, so there's no earlier week to progress from."
+            )
+        if current["readiness"].resolved:
+            raise PlanRegenerationError(
+                "This week is over and the next one is being prepared, so it can't be rebuilt yet."
             )
         if any(s.get("started_at") for s in current["sessions"].values()):
             raise PlanRegenerationError(
@@ -1176,6 +1255,8 @@ class WorkoutPlanRepository:
         new_exercise_rows = []
         for row, item in zip(exercise_rows, resolved):
             new_exercise_rows.append({
+                "source_session_exercise_id": row["id"],
+                "progression_reason": computed[row["id"]][2],
                 "session_id": session_ids[row["day_number"]],
                 "exercise_id": item["exercise_id"],
                 "category": row["category"],
@@ -1485,10 +1566,10 @@ class WorkoutPlanRepository:
 
         total_time_seconds = int((now - datetime.fromisoformat(started_at)).total_seconds())
 
-        # The plan is done once every one of its sessions is completed or
-        # missed (uncompleted and dated before today — see is_session_missed).
-        # Skipped when the plan is already completed (a re-completed session),
-        # so it isn't re-marked and auto-progressed twice.
+        # plan_completed means every one of the plan's sessions is now
+        # completed or missed (uncompleted and dated before today — see
+        # is_session_missed). The plan itself is closed and progressed later,
+        # by the weekly plan review (or get_unfinished_plan once it's ready).
         plan_completed = False
         if not (session.get("plans") or {}).get("completed"):
             still_open = (
@@ -1500,8 +1581,7 @@ class WorkoutPlanRepository:
                 .execute()
                 .data
             )
-            if not still_open:
-                plan_completed = self.mark_plan_completed(session["plan_id"]) is not None
+            plan_completed = not still_open
 
         summary = {
             "session_id": session_id,

@@ -8,7 +8,7 @@ what each query's filters actually match, so the fake applies .eq/.in_/.ilike
 filters against small per-table fixture lists instead of returning a fixed
 canned response regardless of arguments.
 """
-from datetime import date
+from datetime import date, datetime, timedelta, timezone
 from typing import Dict, List
 
 from backend.repository import workout_plan_repository
@@ -742,7 +742,7 @@ def _seed_plan_with_sessions(client, day3_completed_at=None, plan_completed=Fals
     ])
 
 
-def test_complete_session_completes_the_plan_once_every_session_is_done():
+def test_complete_session_reports_the_plan_resolved_but_leaves_closing_to_the_review():
     client = FakeSupabaseClient()
     _seed_plan_with_sessions(client, day3_completed_at="2026-10-14T10:40:00+00:00")
     repo = _repo(client)
@@ -754,7 +754,8 @@ def test_complete_session_completes_the_plan_once_every_session_is_done():
     assert (summary["exercises_completed"], summary["total_exercises"]) == (1, 2)
     assert (summary["sets_completed"], summary["total_sets"]) == (4, 5)
     assert summary["plan_completed"] is True
-    assert client.tables["plans"][0]["completed"] is True
+    assert client.tables["plans"][0]["completed"] is False
+    assert "plans" not in client.inserted
     assert client.tables["sessions"][2]["completed_at"] is not None
 
 
@@ -927,6 +928,32 @@ def test_get_unfinished_plan_closes_and_progresses_a_plan_whose_sessions_are_all
     assert reps_by_day == {1: "10,10,10", 3: "10,10,10", 5: "10,10,10"}
 
 
+def test_get_unfinished_plan_waits_for_her_feedback_before_closing_a_finished_plan(monkeypatch):
+    client = FakeSupabaseClient()
+    just_now = (datetime.now(timezone.utc) - timedelta(minutes=5)).isoformat()
+    _seed_unfinished_plan(client, {1: "2026-10-12T10:30:00+00:00", 3: "2026-10-14T10:30:00+00:00", 5: just_now})
+    client.seed("session_clarifications", [
+        {"session_id": 15, "status": "open", "expires_at": "2999-01-01T00:00:00+00:00"},
+    ])
+    repo = _repo(client)
+    set_today(monkeypatch, date(2026, 10, 17))
+
+    result = repo.get_unfinished_plan("usr_1")
+
+    assert result["id"] == 7
+    assert (result["readiness"].resolved, result["readiness"].ready) == (True, False)
+    assert client.tables["plans"][0]["completed"] is False
+    assert "plans" not in client.inserted
+
+
+def test_get_unfinished_plan_reports_readiness_when_a_session_is_still_due(monkeypatch):
+    client = FakeSupabaseClient()
+    _seed_unfinished_plan(client, {1: "2026-10-12T10:30:00+00:00", 3: None, 5: None})
+    set_today(monkeypatch, date(2026, 10, 16))
+    readiness = _repo(client).get_unfinished_plan("usr_1")["readiness"]
+    assert (readiness.resolved, readiness.ready) == (False, False)
+
+
 def test_get_unfinished_plan_leaves_a_plan_open_while_a_session_is_still_due(monkeypatch):
     client = FakeSupabaseClient()
     _seed_unfinished_plan(client, {1: "2026-10-12T10:30:00+00:00", 3: None, 5: None})
@@ -950,14 +977,14 @@ def test_mark_plan_completed_only_progresses_once():
     assert len(client.inserted["plans"]) == 1
 
 
-def test_complete_session_completes_the_plan_when_the_other_sessions_were_missed(monkeypatch):
+def test_complete_session_reports_resolved_when_the_other_sessions_were_missed(monkeypatch):
     client = FakeSupabaseClient()
     _seed_plan_with_sessions(client, day3_completed_at=None)
     repo = _repo(client)
     set_today(monkeypatch, date(2026, 10, 16))  # day 3 (14th) was missed
 
     assert repo.complete_session(5)["plan_completed"] is True
-    assert client.tables["plans"][0]["completed"] is True
+    assert client.tables["plans"][0]["completed"] is False
 
 
 # --- dashboard workouts ---------------------------------------------------------
@@ -1985,3 +2012,148 @@ def test_easy_week_with_every_target_at_max_moves_to_the_progression():
 def test_easy_but_a_set_short_of_its_target_still_drops():
     # Rated easy, but set 3 fell short: the hard path, -1 from what she did.
     assert _easy_week(100, "10,10,10", "10,10,8")["reps"] == "9,9,7"
+
+
+# --- progression reasons and source ids -------------------------------------------
+
+def _reason_of(client):
+    [new_row] = client.inserted["session_exercises"]
+    return new_row["progression_reason"], new_row["source_session_exercise_id"]
+
+
+def _plain_client():
+    client = FakeSupabaseClient()
+    client.seed("exercises", [{"id": 100, "min_reps": 6, "max_reps": 20}])
+    return client
+
+
+def test_reason_hard_and_the_source_row_id():
+    client = _plain_client()
+    _progress(_repo(client), "usr_1", _source_plan(), [_row(id=77, session_exercise_rpe={"rpe": 10})])
+    assert _reason_of(client) == ("hard", 77)
+
+
+def test_reason_hard_for_a_missing_rpe_with_a_short_set():
+    client = _plain_client()
+    rows = [_row(id=3, session_exercise_set_logs=_hit("10,10,8"))]
+    _progress(_repo(client), "usr_1", _source_plan(), rows)
+    assert _reason_of(client) == ("hard", 3)
+
+
+def test_reason_easy():
+    client = _plain_client()
+    rows = [_row(id=4, session_exercise_rpe={"rpe": 6}, session_exercise_set_logs=_hit("10,10,10"))]
+    _progress(_repo(client), "usr_1", _source_plan(), rows)
+    assert _reason_of(client) == ("easy", 4)
+
+
+def test_reason_held_without_a_two_week_streak():
+    client = _plain_client()
+    rows = [_row(id=5, session_exercise_rpe={"rpe": 8}, session_exercise_set_logs=_hit("10,10,10"))]
+    _progress(_repo(client), "usr_1", _source_plan(), rows)
+    assert _reason_of(client) == ("held", 5)
+
+
+def test_reason_advanced_after_a_two_week_streak():
+    client = _plain_client()
+    source = _after_streak(client, _source_plan(), [_row(id=1, session_exercise_set_logs=_hit("10,10,10"))])
+    rows = [_row(id=6, session_exercise_rpe={"rpe": 8}, session_exercise_set_logs=_hit("10,10,10"))]
+    _progress(_repo(client), "usr_1", source, rows)
+    assert _reason_of(client) == ("advanced", 6)
+
+
+def test_reason_advanced_for_a_swap_to_the_progression():
+    client = _progression_edge_client()
+    _progress_rated(client, "usr_4", 400, "20,20,20", rpe=8)
+    reason, _ = _reason_of(client)
+    assert reason == "advanced"
+
+
+def test_reason_missed_for_a_missed_session_and_for_a_coach_skip():
+    client = _plain_client()
+    _progress(_repo(client), "usr_1", _source_plan(), [_row(id=8)], missed_days={1})
+    assert _reason_of(client) == ("missed", 8)
+
+    client = _plain_client()
+    rows = [_row(id=9, skipped=True, session_exercise_rpe={"rpe": 6}, session_exercise_set_logs=_hit("10,10,10"))]
+    _progress(_repo(client), "usr_1", _source_plan(), rows)
+    assert _reason_of(client) == ("missed", 9)
+
+
+def test_reason_injury_wins_over_missed_and_rpe():
+    for missed in ((), {1}):
+        client = _plain_client()
+        client.seed("user_joint_pain", [{"user_id": "usr_2", "joint_id": 5, "pain_level": "moderate"}])
+        client.seed("exercise_loaded_joints", [{"exercise_id": 100, "joint_id": 5, "joint_load": "high"}])
+        rows = [_row(id=10, session_exercise_rpe={"rpe": 6}, session_exercise_set_logs=_hit("10,10,10"))]
+        _progress(_repo(client), "usr_2", _source_plan(), rows, missed_days=missed)
+        assert _reason_of(client) == ("injury", 10)
+
+
+def test_reason_period_for_a_day_with_only_period_history():
+    client = _plain_client()
+    rows = [_row(id=11, reps="7,7,7", session_exercise_rpe={"rpe": 6}, session_exercise_set_logs=_hit("7,7,7"))]
+    _progress(_repo(client), "usr_1", _source_plan(), rows, period_days={1})
+    assert _reason_of(client) == ("period", 11)
+
+
+def test_a_period_day_with_earlier_normal_history_learns_from_that_week_not_period():
+    client = _plain_client()
+    source = _after_streak(client, _source_plan(), [_row(id=1, reps="10,10,10", session_exercise_rpe={"rpe": 10})])
+    period_week = [_row(id=12, reps="7,7,7")]
+    _progress(_repo(client), "usr_1", source, period_week, period_days={1})
+    # The source row is the earlier non-period one (id 1), reason from its RPE.
+    assert _reason_of(client) == ("hard", 1)
+
+
+# --- plan review queries --------------------------------------------------------
+
+def test_feedback_rounds_groups_rounds_by_session():
+    client = FakeSupabaseClient()
+    client.seed("session_clarifications", [
+        {"session_id": 1, "status": "superseded", "expires_at": "a", "round": 1},
+        {"session_id": 1, "status": "open", "expires_at": "b", "round": 2},
+        {"session_id": 2, "status": "answered", "expires_at": "c", "round": 1},
+        {"session_id": 3, "status": "open", "expires_at": "d", "round": 1},
+    ])
+    repo = _repo(client)
+    assert repo.feedback_rounds([1, 2]) == {
+        1: [{"status": "superseded", "expires_at": "a"}, {"status": "open", "expires_at": "b"}],
+        2: [{"status": "answered", "expires_at": "c"}],
+    }
+    assert repo.feedback_rounds([]) == {}
+
+
+def test_list_unfinished_plans_returns_each_plan_with_its_sessions():
+    client = FakeSupabaseClient()
+    client.seed("plans", [
+        {"id": 7, "user_id": "usr_1", "completed": False},
+        {"id": 8, "user_id": "usr_2", "completed": False},
+        {"id": 6, "user_id": "usr_1", "completed": True},
+    ])
+    client.seed("sessions", [
+        {"id": 2, "plan_id": 7, "day_number": 3, "scheduled_date": "2026-10-14", "completed_at": None, "kind": "strength", "x": 1},
+        {"id": 1, "plan_id": 7, "day_number": 1, "scheduled_date": "2026-10-12", "completed_at": "t", "kind": "strength"},
+        {"id": 3, "plan_id": 8, "day_number": 1, "scheduled_date": "2026-10-12", "completed_at": None, "kind": "cardio"},
+    ])
+    repo = _repo(client)
+
+    everyone = repo.list_unfinished_plans()
+    assert [(e["plan"]["id"], [s["id"] for s in e["sessions"]]) for e in everyone] == [(7, [1, 2]), (8, [3])]
+    assert set(everyone[0]["sessions"][0]) == {"id", "day_number", "scheduled_date", "completed_at", "kind"}
+    assert [e["plan"]["id"] for e in repo.list_unfinished_plans("usr_2")] == [8]
+    assert repo.list_unfinished_plans("usr_9") == []
+
+
+def test_list_recently_closed_plans_filters_by_close_time_and_user():
+    client = FakeSupabaseClient()
+    client.seed("plans", [
+        {"id": 1, "user_id": "usr_1", "completed": True, "completed_at": "2026-10-16T10:00:00+00:00"},
+        {"id": 2, "user_id": "usr_1", "completed": True, "completed_at": "2026-10-10T10:00:00+00:00"},
+        {"id": 3, "user_id": "usr_2", "completed": True, "completed_at": "2026-10-16T11:00:00+00:00"},
+        {"id": 4, "user_id": "usr_1", "completed": False, "completed_at": None},
+    ])
+    repo = _repo(client)
+    since = datetime(2026, 10, 15, tzinfo=timezone.utc)
+    assert [p["id"] for p in repo.list_recently_closed_plans(since)] == [1, 3]
+    assert [p["id"] for p in repo.list_recently_closed_plans(since, "usr_1")] == [1]

@@ -690,3 +690,90 @@ export function acceptTargetChange(
 export function rejectTargetChange(adminKey: string, changeId: number): Promise<{ id: number; status: 'rejected' }> {
   return adminRequest(adminKey, `/admin/nutrition-target-changes/${changeId}/reject`, { method: 'POST' })
 }
+
+// ---- Weekly plan review -------------------------------------------------
+
+export interface PlanReviewExercise {
+  exercise_id: number
+  name: string
+  sets: number | null
+  reps: string | null
+  reason?: string
+  skipped?: boolean
+}
+
+export interface PlanReviewAi {
+  suggestion_id: number
+  action: SuggestionAction
+  reason: string | null
+  evidence: { source: string; quote: string; date?: string; verified?: boolean }[]
+  // The suggestion's current status (auto_applied, accepted, pending, undone, ...).
+  status: string
+}
+
+export type PlanReviewChangeEntry =
+  | {
+      kind: 'strength'
+      session_id: number
+      day_number: number
+      session_exercise_id: number
+      before: PlanReviewExercise | null
+      engine: PlanReviewExercise
+      after: PlanReviewExercise
+      ai: PlanReviewAi | null
+      loaded_joints: string[]
+      changed: boolean
+    }
+  | {
+      kind: 'cardio'
+      session_id: number
+      day_number: number
+      before: { rounds: number; work_seconds: number }
+      after: { rounds: number; work_seconds: number }
+      changed: boolean
+    }
+
+export interface PlanReviewHighlight {
+  rank: number
+  kind: string
+  session_exercise_id: number | null
+  exercise_name: string
+  before_exercise_name: string | null
+  detail: string | null
+  reason_en: string | null
+  quote: string | null
+  joint: string | null
+}
+
+export interface PlanReviewRow {
+  id: number
+  user_id: string
+  source_plan_id: number
+  new_plan_id: number | null
+  trigger: string
+  mode: 'shadow' | 'live'
+  status: 'queued' | 'processing' | 'ready' | 'failed'
+  changes: PlanReviewChangeEntry[]
+  highlights: PlanReviewHighlight[]
+  note_text: string | null
+  audio_url: string | null
+  delivery_status: string
+  deliver_after: string | null
+  deliver_by: string | null
+  delivered_at: string | null
+  seen_at: string | null
+  error: string | null
+  created_at: string
+}
+
+export function fetchPlanReviews(adminKey: string, userId: string, limit = 5): Promise<{ reviews: PlanReviewRow[] }> {
+  return adminRequest(adminKey, `/admin/users/${encodeURIComponent(userId)}/plan-reviews?limit=${limit}`)
+}
+
+// Put back what an applied AI suggestion changed (409 with a reason if it can't).
+export function undoSuggestion(
+  adminKey: string,
+  suggestionId: number,
+): Promise<{ id: number; status: 'undone'; exercise: AppliedExerciseChange }> {
+  return adminRequest(adminKey, `/admin/exercise-suggestions/${suggestionId}/undo`, { method: 'POST' })
+}

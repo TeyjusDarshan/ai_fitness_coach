@@ -1,6 +1,7 @@
 import { Suspense, useState } from 'react'
 import { Link } from 'react-router-dom'
-import type { DashboardWorkout } from '../types'
+import type { DashboardWorkout, PlanReview } from '../types'
+import { describeChange } from '../planReviewText'
 import { appTodayIso, formatDayDate, formatMinutes } from '../utils'
 import { levelForPoints, stageName, XP_PER_WORKOUT } from '../plant3d/levels'
 import { LazyPlantCanvas, StageProgress } from './Garden'
@@ -47,12 +48,44 @@ interface TodayCardProps {
   weekNumber: number
   sessionMinutes: number | null
   coachNotes: string | null
+  // Her week is over; the next one isn't ready yet.
+  planPending?: boolean
   onStart: () => void
 }
 
 /** The hero card: start / continue today's workout, today's finished one, or the rest day. */
-export function TodayCard({ workout, isToday, weekNumber, sessionMinutes, coachNotes, onStart }: TodayCardProps) {
+export function TodayCard({
+  workout,
+  isToday,
+  weekNumber,
+  sessionMinutes,
+  coachNotes,
+  planPending,
+  onStart,
+}: TodayCardProps) {
   const [notesOpen, setNotesOpen] = useState(false)
+  if (planPending) {
+    return (
+      <section className="today-hero today-hero--rest">
+        <span className="today-hero__label">
+          <Icon name="calendar" size={18} />
+          Next week
+        </span>
+        <div className="today-hero__body">
+          <span className="workout-badge workout-badge--rest workout-badge--lg">
+            <Icon name="leaf" size={30} />
+          </span>
+          <div className="today-hero__text">
+            <h2 className="today-hero__title">Your next week is being prepared</h2>
+            <span className="today-hero__meta">
+              <Icon name="clock" size={18} />
+              It will show up here soon
+            </span>
+          </div>
+        </div>
+      </section>
+    )
+  }
   const done = isToday && workout?.status === 'completed'
   const rest = !isToday
   const kind = workout?.kind === 'cardio' ? 'cardio' : 'strength'
@@ -217,5 +250,27 @@ export function WorkoutRow({ workout, sessionMinutes }: WorkoutRowProps) {
         </Link>
       </div>
     </div>
+  )
+}
+
+/** "Your new week": the coach's voice note and the exercises that changed. */
+export function PlanReviewCard({ review }: { review: PlanReview }) {
+  return (
+    <section className="plan-review-card">
+      <h2 className="plan-review-card__title">
+        <Icon name="leaf" size={18} />
+        Your new week
+      </h2>
+      {review.audio_url && <audio controls preload="none" src={review.audio_url} />}
+      {review.changes.length > 0 ? (
+        <ul className="plan-review-card__list">
+          {review.changes.map((change) => (
+            <li key={change.session_exercise_id}>{describeChange(change)}</li>
+          ))}
+        </ul>
+      ) : (
+        <p className="plan-review-card__empty">Your plan carries on as it was.</p>
+      )}
+    </section>
   )
 }
