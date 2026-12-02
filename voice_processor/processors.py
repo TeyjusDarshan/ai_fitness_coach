@@ -9,8 +9,8 @@ from typing import Any, Dict, Protocol
 from diet.pipeline import process_meal_log
 from diet.repository import DietRepository
 from diet.transcription import transcribe_meal_log
-from voice_processor import router, workout
-from voice_processor.consumer import TARGET_DIET, TARGET_ROUTER, TARGET_SUMMARIZER
+from voice_processor import plan_review, router, workout
+from voice_processor.consumer import TARGET_DIET, TARGET_PROGRESSION_REVIEW, TARGET_ROUTER, TARGET_SUMMARIZER
 from voice_processor.repository import AnalysisRepository
 
 
@@ -52,9 +52,25 @@ class RouterProcessor:
         router.handle_inbound(self.workout_repo, self.diet_repo, payload)
 
 
+class ProgressionReviewProcessor:
+    """A finished plan ({source_plan_id}) -> its progressed next plan, the AI
+    Coach's changes and the client's voice note (plan_review.py). The
+    collaborators are built on the first event, so starting the consumer
+    doesn't load the AI Coach."""
+
+    def __init__(self):
+        self._deps = None
+
+    def handle(self, payload: Dict[str, Any]) -> None:
+        if self._deps is None:
+            self._deps = plan_review.default_deps()
+        plan_review.handle_plan_review(self._deps, payload)
+
+
 def build_processors(workout_repo: AnalysisRepository, diet_repo: DietRepository) -> Dict[str, Processor]:
     return {
         TARGET_SUMMARIZER: SummarizerProcessor(workout_repo),
         TARGET_ROUTER: RouterProcessor(workout_repo, diet_repo),
         TARGET_DIET: DietProcessor(diet_repo),
+        TARGET_PROGRESSION_REVIEW: ProgressionReviewProcessor(),
     }

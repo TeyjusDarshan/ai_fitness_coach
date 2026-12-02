@@ -1,0 +1,21 @@
+# One weekly-plan-review pass, started every 15 minutes by
+# progression-jobs.timer: queues each plan whose workouts are all done or
+# missed (and whose feedback wait is over), republishes stuck reviews and
+# sends the voice notes whose delivery window has opened. Runs once and
+# exits. See voice_processor/progression_jobs.py.
+#
+# Set WorkingDirectory, EnvironmentFile, User and the python path to the same
+# values as the voice processor's own service (the Kafka consumer) on the VM.
+[Unit]
+Description=Weekly plan review: queue finished plans, send voice notes
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=REPLACE_WITH_SERVICE_USER
+WorkingDirectory=/REPLACE/WITH/REPO/ROOT
+EnvironmentFile=/REPLACE/WITH/REPO/ROOT/.env
+ExecStart=/REPLACE/WITH/REPO/ROOT/.venv/bin/python -m voice_processor.progression_jobs --due
+# Shorter than the timer's interval, so passes never overlap.
+TimeoutStartSec=840

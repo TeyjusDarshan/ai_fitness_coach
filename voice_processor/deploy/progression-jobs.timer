@@ -1,0 +1,12 @@
+# Starts progression-jobs.service every 15 minutes (:00, :15, :30, :45).
+[Unit]
+Description=Weekly plan review, every 15 minutes
+
+[Timer]
+OnCalendar=*:0/15
+Unit=progression-jobs.service
+# A missed pass is caught up by the next one, so nothing needs to run on boot.
+Persistent=false
+
+[Install]
+WantedBy=timers.target
