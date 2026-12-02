@@ -690,3 +690,48 @@ export function acceptTargetChange(
 export function rejectTargetChange(adminKey: string, changeId: number): Promise<{ id: number; status: 'rejected' }> {
   return adminRequest(adminKey, `/admin/nutrition-target-changes/${changeId}/reject`, { method: 'POST' })
 }
+
+// A nutrient the daily text / weekly note flagged (diet_daily_summaries.flags,
+// diet_weekly_notes.flags).
+export interface DietFlag {
+  nutrient: 'energy_kcal' | 'protein_g' | 'fibre_g' | 'saturated_fat_g' | 'carbs_g' | 'added_sugar_g'
+  direction: 'under' | 'over' | 'below_bmr'
+  value?: number | null
+  limit?: number | null
+  target?: number | null
+}
+
+export interface DietWeeklyNote {
+  id: number
+  week_start: string
+  weight_week_id: number | null
+  status: 'pending' | 'sent' | 'shadow' | 'skipped_window_closed' | 'failed'
+  mode: 'shadow' | 'live'
+  full_days: number | null
+  flags: DietFlag[] | null
+  fact_sheet: string | null
+  script: string | null
+  audio_url: string | null
+  model: string | null
+  error: string | null
+  created_at: string
+  sent_at: string | null
+}
+
+export interface DietDailySummary {
+  id: number
+  summary_date: string
+  status: 'pending' | 'sent' | 'skipped_no_logs' | 'skipped_window_closed' | 'failed'
+  text: string | null
+  flags: DietFlag[] | null
+  error: string | null
+  sent_at: string | null
+}
+
+export function fetchDietSummaries(
+  adminKey: string,
+  userId: string,
+  weeks: number,
+): Promise<{ weekly: DietWeeklyNote[]; daily: DietDailySummary[] }> {
+  return adminRequest(adminKey, `/admin/users/${encodeURIComponent(userId)}/diet-summaries?weeks=${weeks}`)
+}

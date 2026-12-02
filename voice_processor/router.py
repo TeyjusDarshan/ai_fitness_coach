@@ -15,10 +15,9 @@ without a "Session ID" line) -> the processor that should handle it.
    failure counts as `other`.
 6. Act on it: `question_reply` -> workout.process_reply (today's reply
    flow); `diet_checkin` -> a meal log (source `whatsapp`) run through the
-   diet pipeline, then feedback on today's meals (meal_feedback.py: "on
-   track", or what's off as a voice note with a tip), "Noted" for food from
-   yesterday, or a Tamil "please send it again" when no food could be
-   worked out; `weight_checkin` (only while diet tracking is on and her
+   diet pipeline, then "Noted ✅" with the dishes it understood (the
+   day's feedback is the one text at 22:00, diet_daily.py), or a Tamil
+   "please send it again" when no food could be worked out; `weight_checkin` (only while diet tracking is on and her
    diet setup is done) -> today's weight reading from the number Haiku read
    out of the text or transcript (weight_checkin.py), and "Noted"; `other`
    -> nothing.
@@ -36,14 +35,15 @@ from diet.pipeline import process_meal_log
 from diet.repository import DietRepository
 from diet.transcription import transcribe_audio_unrecorded
 from diet.weight.repository import WeightRepository
-from voice_processor import meal_feedback, router_agent, weight_checkin, workout
+from voice_processor import router_agent, weight_checkin, workout
 from voice_processor.feedback import audio_extension, store_reply_audio
 from voice_processor.repository import AnalysisRepository
 from voice_processor.router_agent import DIET_CHECKIN, OTHER, QUESTION_REPLY, WEIGHT_CHECKIN
 
 logger = logging.getLogger(__name__)
 
-NOTED_MESSAGE = "Noted"
+NOTED_MESSAGE = "Noted ✅"
+MAX_NOTED_DISHES = 6
 # Sent when a message routed as a diet check-in had no food we could log.
 DIET_RETRY_MESSAGE = "மன்னிக்கவும், நீங்க சாப்பிட்டது புரியல. மறுபடியும் அனுப்புங்க 🙏"
 
@@ -157,14 +157,33 @@ def _send_text(phone_number: str, body: str) -> None:
         logger.exception("Failed to send WhatsApp text to %s", phone_number)
 
 
+def noted_text(log: Optional[Dict[str, Any]]) -> str:
+    """'Noted ✅ Idli ×4, Coconut chutney': the dishes the log came out with
+    (a quantity only for pieces, and only above one), at most
+    MAX_NOTED_DISHES; just 'Noted ✅' when there are none."""
+    names: List[str] = []
+    for item in (log or {}).get("meal_log_items") or []:
+        name = (item.get("dish_name") or "").strip()
+        if not name:
+            continue
+        quantity = item.get("quantity")
+        if item.get("unit") == "piece" and quantity and float(quantity) > 1:
+            name += f" ×{float(quantity):g}"
+        names.append(name)
+    if not names:
+        return NOTED_MESSAGE
+    shown = ", ".join(names[:MAX_NOTED_DISHES]) + ("…" if len(names) > MAX_NOTED_DISHES else "")
+    return f"{NOTED_MESSAGE} {shown}"
+
+
 def log_meal(
     diet_repo: DietRepository, user_id: str, phone_number: str, transcript: str,
     audio_path: Optional[str], day: str, timezone_name: Optional[str] = None,
 ) -> int:
     """A WhatsApp diet check-in -> a meal log worked out by the diet
     pipeline (from the router's transcript, no second download), then
-    feedback on today's meals (falling back to "Noted" if that fails),
-    "Noted" for yesterday's food, or a request to send it again when no
+    "Noted ✅" with the dishes found (just "Noted ✅" for a skipped-only log
+    or if the log can't be read), or a request to send it again when no
     food was found."""
     # Her own calendar day (user_profiles.timezone), not India's.
     logged_for = today_in(timezone_name) - timedelta(days=1 if day == "yesterday" else 0)
@@ -175,16 +194,13 @@ def log_meal(
     status = (diet_repo.get_meal_log(log["id"]) or {}).get("status")
     if status != "ready":
         _send_text(phone_number, DIET_RETRY_MESSAGE)
-    elif day == "yesterday":
-        _send_text(phone_number, NOTED_MESSAGE)
     else:
         try:
-            meal_feedback.send_feedback(
-                diet_repo, workout.whatsapp_client, log["id"], user_id, phone_number, timezone_name,
-            )
+            text = noted_text(diet_repo.get_meal_log_detail(log["id"]))
         except Exception:
-            logger.exception("Meal feedback failed for meal_log_id=%s; sending Noted", log["id"])
-            _send_text(phone_number, NOTED_MESSAGE)
+            logger.exception("Could not read meal_log_id=%s for the dish names; sending Noted", log["id"])
+            text = NOTED_MESSAGE
+        _send_text(phone_number, text)
     logger.info("WhatsApp diet check-in for user_id=%s -> meal_log_id=%s (%s)", user_id, log["id"], status)
     return log["id"]
 

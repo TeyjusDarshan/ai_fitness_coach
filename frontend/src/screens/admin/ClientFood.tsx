@@ -14,6 +14,7 @@ import {
 import { portionLabel } from '../../food'
 import { formatDayDate } from '../../utils'
 import { NUTRIENT_LABELS, nutrientValue } from './foodLabels'
+import { ClientDietSummaries } from './ClientDietSummaries'
 import { ClientWeight } from './ClientWeight'
 
 // The day's columns; every other nutrient is listed when the day is opened.
@@ -203,6 +204,7 @@ export function ClientFood({
         }}
         onUnauthorized={onUnauthorized}
       />
+      <ClientDietSummaries adminKey={adminKey} userId={userId} onUnauthorized={onUnauthorized} />
     </>
   )
 }

@@ -122,6 +122,14 @@ def test_live_mode_skips_when_the_window_is_closed_or_the_close_is_late(repo, di
     sender.send.assert_not_called()
 
 
+def test_live_weekly_note_takes_over_the_weight_summary(repo, diet_repo, sender, monkeypatch):
+    monkeypatch.setenv("DIET_WEEKLY_MODE", "live")
+    close(repo, diet_repo, sender, wj.LIVE)
+    assert repo.create_week.call_args.args[0]["status"] == "in_weekly_note"
+    sender.send.assert_not_called()
+    repo.update_week.assert_not_called()
+
+
 def test_a_second_bad_week_suggests_a_cut_to_the_coach_in_live_mode(repo, diet_repo, sender):
     repo.list_weeks.return_value = [{"week_start": "2026-11-09", "streak": 1, "streak_stalled": False,
                                      "streak_direction": None}]

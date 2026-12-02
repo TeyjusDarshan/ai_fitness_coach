@@ -17,7 +17,9 @@ For each client with diet tracking on and the diet setup done:
      pending `nutrition_target_changes` row for the coach (an older pending
      one is superseded), and the Tanglish summary is sent if her 24-hour
      WhatsApp window is open (`skipped_window_closed` otherwise; no
-     templates). A week closed more than a day late (the VM was down) is
+     templates). With DIET_WEEKLY_MODE=live the summary is not sent here:
+     the row is stored as `in_weekly_note` and the weekly voice note carries
+     it (the calorie suggestion is still made). A week closed more than a day late (the VM was down) is
      stored but not sent (`skipped_late`).
 2. **Weigh-in messages**, only with WEIGHT_NUDGES_ENABLED=1, and only while
    her window is open: the one-time how-to (`intro`), and at 10:00 her time
@@ -51,6 +53,7 @@ MAIN_MEALS = ("breakfast", "lunch", "dinner")
 SHADOW, LIVE = "shadow", "live"
 SENT, PENDING, FAILED = "sent", "pending", "failed"
 SKIPPED_WINDOW_CLOSED, SKIPPED_LATE, SKIPPED_LOGGED = "skipped_window_closed", "skipped_late", "skipped_logged"
+IN_WEEKLY_NOTE = "in_weekly_note"
 
 
 def _now() -> str:
@@ -59,6 +62,11 @@ def _now() -> str:
 
 def weekly_mode() -> str:
     return LIVE if os.getenv("WEIGHT_WEEKLY_MODE", SHADOW).strip().lower() == LIVE else SHADOW
+
+
+def diet_weekly_live() -> bool:
+    """With the weekly diet voice note live, it carries the weight summary."""
+    return os.getenv("DIET_WEEKLY_MODE", SHADOW).strip().lower() == LIVE
 
 
 def nudges_enabled() -> bool:
@@ -168,6 +176,8 @@ def close_week(repo: WeightRepository, diet_repo: DietRepository, client: Dict[s
     phone = client.get("whatsapp_number")
     if mode == SHADOW:
         status = SHADOW
+    elif diet_weekly_live():
+        status = IN_WEEKLY_NOTE  # the Sunday 20:00 voice note says it (voice_processor/diet_weekly.py)
     elif late:
         status = SKIPPED_LATE
     elif not repo.reply_window_open(phone):
