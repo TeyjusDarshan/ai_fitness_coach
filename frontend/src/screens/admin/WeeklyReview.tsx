@@ -208,7 +208,7 @@ function ChangeRow({
   }
 
   const ai = change.ai
-  const canUndo = ai !== null && (ai.status === 'auto_applied' || ai.status === 'accepted')
+  const canUndo = ai !== null && ai.action !== 'keep' && (ai.status === 'auto_applied' || ai.status === 'accepted')
 
   async function undo() {
     if (!ai) return
@@ -241,7 +241,7 @@ function ChangeRow({
         <span className="coach-ai__arrow">→</span>
         <strong>{amount(change.after)}</strong>
       </div>
-      {ai && (
+      {ai && ai.action !== 'keep' && (
         <>
           <div className="weekly-review__line">
             <span className={`coach-ai__badge coach-ai__badge--${ai.action}`}>{ai.action}</span>

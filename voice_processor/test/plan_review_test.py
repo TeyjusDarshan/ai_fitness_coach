@@ -199,3 +199,82 @@ def test_target_is_registered(monkeypatch):
     registry = processors.build_processors(MagicMock(), MagicMock())
     registry[TARGET_PROGRESSION_REVIEW].handle({"source_plan_id": 5})
     handled.assert_called_once_with("deps", {"source_plan_id": 5})
+
+
+# ---------- real change list, highlights, note prompt input, delivery window ----------
+
+def _knee_row(row_id, source_id, exercise_id, name, reason="held", reps="10"):
+    entry = row(row_id, source_id, exercise_id, name, reps=reps)
+    entry["progression_reason"] = reason
+    entry["exercises"]["exercise_loaded_joints"] = [{"joint_load": "high", "joints": {"name": "knee"}}]
+    return entry
+
+
+def _suggestion(sid, row_id, action, **kwargs):
+    base = {"id": sid, "session_exercise_id": row_id, "action": action, "status": "pending", "reason": "knee hurts",
+            "evidence": [{"source": "last_7_days", "quote": "my knee hurts", "date": "2026-12-01", "verified": True}],
+            "proposed_sets": None, "proposed_reps": None, "proposed_exercise_id": None,
+            "before": {"exercise_id": 3, "name": "Squat", "sets": 3, "reps": "10"}}
+    base.update(kwargs)
+    return base
+
+
+def _real_deps(mode, monkeypatch):
+    """make_deps with the real pure pieces; only I/O stays fake."""
+    from backend.plan_review import delivery, highlights, note
+    deps = make_deps(mode)
+    old = [{"id": 1, "day_number": 1, "kind": "strength",
+            "session_exercises": [row(100, exercise_id=3, name="Squat"), row(101, exercise_id=8, name="Lunge"),
+                                  row(102, exercise_id=9, name="Row")]}]
+    new = [{"id": 11, "day_number": 1, "kind": "strength", "session_exercises": [
+        _knee_row(110, 100, 4, "Box squat", reason="injury"),           # engine swap because of the knee
+        _knee_row(111, 101, 8, "Lunge"),                                # AI regress
+        _knee_row(112, 102, 9, "Row")]}]                                # AI keep
+    deps.review_repo.load_plan_sessions.side_effect = lambda pid: new if pid == NEW_ID else old
+    deps.review_repo.exercise_names.return_value = {20: "Split squat"}
+    saved = [
+        _suggestion(7, 111, "regress", proposed_exercise_id=20, proposed_sets=3, proposed_reps="8"),
+        _suggestion(8, 112, "keep", status="no_change"),
+    ]
+    deps.coach_repo.save_run.side_effect = lambda *a, **k: {"id": 1, "exercise_suggestions": saved}
+    deps.select_highlights = highlights.select_highlights
+    deps.delivery_window = delivery.delivery_window
+    deps.write_note = note.write_note
+    deps.fallback_note = note.fallback_note
+    claude = MagicMock(return_value=("Hi ma, ippo knee ku easy version", "claude-sonnet-5-5"))
+    monkeypatch.setattr(note, "_call", claude)
+    return deps, claude
+
+
+def test_live_review_end_to_end_with_real_pure_pieces(monkeypatch):
+    deps, claude = _real_deps("live", monkeypatch)
+    pr.handle_plan_review(deps, {"source_plan_id": SOURCE_ID}, NOW)  # 06:00 UTC = 11:30 IST: inside the window
+
+    fields = final_update(deps)
+    assert fields["status"] == "ready" and fields["error"] is None
+    by_id = {c["session_exercise_id"]: c for c in fields["changes"]}
+    assert by_id[110]["after"]["name"] == "Box squat" and by_id[110]["ai"] is None
+    assert by_id[111]["after"]["name"] == "Split squat" and by_id[111]["ai"]["status"] == "auto_applied"
+    assert by_id[112]["changed"] is False and by_id[112]["ai"]["action"] == "keep"
+    assert [(h["rank"], h["kind"], h["exercise_name"]) for h in fields["highlights"]] == [
+        (1, "injury", "Box squat"), (2, "ai_swap", "Split squat")]
+    claude.assert_called_once()
+    assert fields["note_text"] == "Hi ma, ippo knee ku easy version"
+    assert deps.apply_suggestion.call_count == 1  # the keep isn't applied
+    assert fields["delivery_status"] == "pending"
+    assert fields["deliver_after"] == NOW.isoformat()
+    assert fields["deliver_by"] == datetime(2026, 12, 2, 14, 30, tzinfo=timezone.utc).isoformat()  # 20:00 IST
+    assert fields["audio_url"] == "https://audio/x.ogg"
+
+
+def test_shadow_review_end_to_end_applies_nothing(monkeypatch):
+    deps, _ = _real_deps("shadow", monkeypatch)
+    pr.handle_plan_review(deps, {"source_plan_id": SOURCE_ID}, NOW)
+
+    deps.apply_suggestion.assert_not_called()
+    deps.generate_voice_note_at.assert_not_called()
+    fields = final_update(deps)
+    assert fields["status"] == "ready" and fields["delivery_status"] == "skipped_shadow"
+    swap = next(c for c in fields["changes"] if c["session_exercise_id"] == 111)
+    assert swap["after"]["name"] == "Split squat" and swap["ai"]["status"] == "pending"  # would apply
+    assert "deliver_after" not in fields

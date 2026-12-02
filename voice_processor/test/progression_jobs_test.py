@@ -173,3 +173,28 @@ def test_publisher_sends_the_contract_event(monkeypatch):
     assert pj.Publisher()(5, "u") is True
     producer.send_user_conversation_event.assert_called_once_with(
         TARGET_PROGRESSION_REVIEW, {"source_plan_id": 5}, key="u")
+
+
+def test_sweep_with_real_readiness(deps):
+    """Real plan_ready_to_progress: a plan whose last workout was completed
+    11 hours ago is ready (timeout); one completed 2 hours ago with an open
+    question round is not."""
+    from backend.plan_review.readiness import plan_ready_to_progress
+    deps.plan_ready_to_progress = plan_ready_to_progress
+    deps.today = lambda: NOW.date()
+
+    def plan(plan_id, completed_at):
+        return {"plan": {"id": plan_id, "user_id": "u"},
+                "sessions": [{"id": plan_id * 10, "day_number": 1, "scheduled_date": "2026-12-01",
+                              "completed_at": completed_at, "kind": "strength"}]}
+
+    deps.plan_repo.list_unfinished_plans.return_value = [
+        plan(5, (NOW - timedelta(hours=11)).isoformat()),
+        plan(6, (NOW - timedelta(hours=2)).isoformat()),
+    ]
+    deps.plan_repo.feedback_rounds.side_effect = lambda ids: (
+        {60: [{"status": "open", "expires_at": (NOW + timedelta(hours=20)).isoformat()}]} if 60 in ids else {})
+    deps.review_repo.queue.return_value = {"id": 1}
+    assert pj.run(deps, now=NOW) == {"queued:queued": 1}
+    deps.review_repo.queue.assert_called_once_with("u", 5, "timeout", "shadow")
+    deps.publish.assert_called_once_with(5, "u")

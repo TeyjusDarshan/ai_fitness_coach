@@ -1,11 +1,10 @@
 """Tests for the weekly plan review endpoints (plan_review_controller.py,
 admin_plan_review_controller.py). The review repository is mocked; the
-blueprints are registered on a small app of their own."""
+blueprints are on the shared app (app_module)."""
 import sys
 from unittest.mock import MagicMock
 
 import pytest
-from flask import Flask
 
 from backend.coach_agent.apply import ApplyError, ApplyWriteError
 
@@ -41,10 +40,8 @@ def _review(**overrides):
 
 @pytest.fixture
 def ctl(app_module, monkeypatch, sign_in):
-    for name in ("backend.controllers.plan_review_controller", "backend.controllers.admin_plan_review_controller"):
-        sys.modules.pop(name, None)
-    import backend.controllers.admin_plan_review_controller as admin_ctl
-    import backend.controllers.plan_review_controller as ctl_module
+    admin_ctl = sys.modules["backend.controllers.admin_plan_review_controller"]
+    ctl_module = sys.modules["backend.controllers.plan_review_controller"]
 
     reviews = MagicMock()
     coach = MagicMock()
@@ -55,15 +52,11 @@ def ctl(app_module, monkeypatch, sign_in):
     monkeypatch.setattr(admin_ctl, "coach_repo", lambda: coach)
     monkeypatch.setattr(ctl_module.plan_repo, "get_unfinished_plan", MagicMock(return_value={"id": 20}))
     monkeypatch.setenv("ADMIN_API_KEY", "test-admin-key")
-
-    app = Flask(__name__)
-    app.register_blueprint(ctl_module.plan_review_bp)
-    app.register_blueprint(admin_ctl.admin_plan_review_bp)
     sign_in("usr_1")  # stubs the session lookup; the cookie is set below
     import backend.auth as auth
     from backend.tests.conftest import TEST_SESSION_TOKEN
 
-    client = app.test_client()
+    client = app_module.app.test_client()
     client.set_cookie(auth.SESSION_COOKIE, TEST_SESSION_TOKEN, path="/api")
     return client, reviews, coach, admin_ctl, ctl_module
 

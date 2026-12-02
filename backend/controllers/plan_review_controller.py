@@ -12,7 +12,7 @@ from flask import Blueprint, g, jsonify
 from backend.auth import require_auth
 from backend.coach_agent.repository import CoachAgentRepository
 from backend.controllers.admin_monitor_controller import plan_repo
-from backend.plan_review.contract import MODE_LIVE, STATUS_READY, SUGGESTION_UNDONE
+from backend.plan_review.contract import MODE_LIVE, STATUS_READY, SUGGESTION_AUTO_APPLIED
 
 logger = logging.getLogger(__name__)
 
@@ -42,17 +42,21 @@ def _view(side: Optional[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
 
 def client_change(change: Dict[str, Any], suggestion_status: Optional[str]) -> Dict[str, Any]:
     """One changed strength entry, reduced to what she may see. An AI change
-    the coach has undone shows what the engine alone chose."""
+    that is no longer applied (undone, or never applied) shows what the engine
+    alone chose."""
     ai = change.get("ai")
-    undone = ai is not None and suggestion_status == SUGGESTION_UNDONE
-    after = change["engine"] if undone else change["after"]
+    status = suggestion_status or (ai or {}).get("status")
+    # "keep" is the AI agreeing with the engine; a suggestion that was never
+    # applied (it failed) or was undone leaves what the engine chose.
+    applied = bool(ai) and ai.get("action") != "keep" and status in (SUGGESTION_AUTO_APPLIED, "accepted")
+    after = change["after"] if applied or not ai else change["engine"]
     return {
         "session_exercise_id": change["session_exercise_id"],
         "day_number": change.get("day_number"),
         "before": _view(change.get("before")),
         "after": _view(after),
         "reason": (change.get("engine") or {}).get("reason"),
-        "ai": {"action": ai["action"], "reason": ai.get("reason")} if ai and not undone else None,
+        "ai": {"action": ai["action"], "reason": ai.get("reason")} if applied else None,
     }
 
 
