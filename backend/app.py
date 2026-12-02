@@ -270,6 +270,7 @@ def _dashboard_body(user_id):
 
     plan = existing["plan"]
     sessions = existing["sessions"]
+    readiness = existing.get("readiness")
     today = app_today()
     # Rest days have no session row; date them from the plan's start (day 1).
     plan_start = min(
@@ -321,6 +322,9 @@ def _dashboard_body(user_id):
         "workouts": _dashboard_workouts(user_id, existing, today),
         "points": plan_repo.count_completed_sessions(user_id) * POINTS_PER_WORKOUT,
         "week_number": plan_repo.week_number(user_id, existing["id"]),
+        # Every session is done or missed but the plan isn't closed yet: the
+        # weekly plan review is preparing next week.
+        "next_plan_pending": bool(readiness and readiness.resolved and not existing["completed"]),
     }
 
 
