@@ -152,7 +152,8 @@ SCHEMAS: List[Dict[str, Any]] = [
           "right after log_meal. Use the meal_log_id log_meal returned.",
           {"meal_log_id": {"type": ["integer", "string"]}}, ["meal_log_id"]),
     _tool("send_plan_pdf",
-          "Send the saved meal plan for a date to her as a PDF on WhatsApp. Save it with save_meal_plan first.",
+          "Send the saved meal plan for a date to her as a PDF on WhatsApp. Save it with save_meal_plan first. "
+          "The PDF is the whole reply: it ends your turn, so send no text before or after it.",
           {"date": _PLAN_DATE}, ["date"]),
     # --- control ---
     _tool("flag_for_coach",

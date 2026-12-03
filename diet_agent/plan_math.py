@@ -118,6 +118,7 @@ MAX_DISHES = {"breakfast": 3, "lunch": 4, "snack": 2, "dinner": 3}
 MAX_SERVINGS = 2.0        # an added dish: at most twice its usual serving
 MAX_PIECES = 4            # countable dishes (idli, chapati, eggs): at most 4 pieces instead
 MAX_NON_EASY_ADDED = 1    # added dishes that take more than 15 minutes
+MAX_ADDED_PER_MEAL = 1    # dishes we add to her own plan: spread over her meals, not piled into one
 
 
 def _name_key(name: Optional[str]) -> str:
@@ -133,17 +134,29 @@ def _same_dish(a: str, b: str) -> bool:
     return wa <= wb or wb <= wa
 
 
-def plan_problems(items: List[Dict[str, Any]], options_by_id: Dict[int, Dict[str, Any]]) -> List[str]:
+def plan_problems(items: List[Dict[str, Any]], options_by_id: Dict[int, Dict[str, Any]],
+                  kind: Optional[str] = None) -> List[str]:
     """Plain-English problems with a plan's shape, [] when fine. `items` are
     resolved plan items ({meal, name, grams, change, food_option_id, ...});
     removed items are ignored. Only dishes we add (change `new`) are held to
-    the portion, repeat, prep and meal-fit rules; her own dishes are hers."""
+    the portion, repeat, prep and meal-fit rules; her own dishes are hers.
+    Changing her own plan adds at most one dish per meal (snack included),
+    so additions are spread over her meals. Exempt: a `scratch` day (we build
+    it whole) and, in a `partial` plan, a main meal she didn't give (we build
+    that meal from our dishes)."""
     problems: List[str] = []
     kept = [item for item in items if item.get("change") != "removed"]
+    her_meals = {item.get("meal") for item in items if item.get("change") != "new"}
     for meal, limit in MAX_DISHES.items():
         count = sum(1 for item in kept if item.get("meal") == meal)
         if count > limit:
             problems.append(f"{meal} has {count} dishes; at most {limit}")
+        added = [item.get("name") or "a dish" for item in kept
+                 if item.get("meal") == meal and item.get("change") == "new"]
+        built_by_us = kind == "scratch" or (kind == "partial" and meal != "snack" and meal not in her_meals)
+        if not built_by_us and len(added) > MAX_ADDED_PER_MEAL:
+            problems.append(f"{len(added)} dishes added to {meal} ({', '.join(added)}); add at most "
+                            f"{MAX_ADDED_PER_MEAL} per meal and spread the rest over her other meals")
     non_easy = 0
     for item in kept:
         if item.get("change") != "new":

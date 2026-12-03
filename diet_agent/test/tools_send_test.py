@@ -77,10 +77,11 @@ def test_send_plan_pdf_live_and_shadow():
     result = build_toolset(live).call("send_plan_pdf", {"date": "tomorrow"})
     assert result.content["ok"] and live.whatsapp.documents[0][0] == "919000000001"
     assert live.memory.outbound[0]["kind"] == "pdf"
+    assert live.ended   # the PDF is the whole reply: the turn ends here
     shadow = make_ctx(SHADOW)
     result = build_toolset(shadow).call("send_plan_pdf", {"date": "tomorrow"})
     assert result.content["ok"] and shadow.whatsapp.documents == [] and shadow.plans.sent[0][2] is True
-    assert shadow.memory.outbound[0]["shadow"] is True
+    assert shadow.memory.outbound[0]["shadow"] is True and shadow.ended
 
 
 def test_send_meal_feedback_shadow_for_a_simulated_log():

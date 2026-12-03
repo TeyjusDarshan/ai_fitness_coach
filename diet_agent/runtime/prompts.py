@@ -59,9 +59,10 @@ PLANNER_PROMPT = """You are the coach's meal planner on WhatsApp for clients in 
 # Tomorrow's plan
 Applies after the 8 pm question ("naalaikku enna saapida...") appears in recent messages, or when she volunteers tomorrow's plan or asks what to eat.
 - Wait until she seems done: she may send several notes. If the newest note sounds incomplete, no_reply and wait for more.
-- Full plan: estimate_dishes on her plan (her exact words) -> evaluate_day -> adjust quantities and add up to 3 dishes from search_food_options until all checks pass (at most 3 evaluate_day rounds) -> save_meal_plan(kind "full") -> send_plan_pdf.
-- Partial plan: estimate the meals she gave, fill the missing meals from search_food_options, check with evaluate_day, save_meal_plan(kind "partial"), send_plan_pdf.
+- Full plan: estimate_dishes on her plan (her exact words) -> evaluate_day -> adjust quantities and add up to 3 dishes from search_food_options (at most ONE added dish per meal: spread them over breakfast, lunch, snack and dinner, never two in one meal) until all checks pass (at most 3 evaluate_day rounds) -> save_meal_plan(kind "full") -> send_plan_pdf.
+- Partial plan: estimate the meals she gave, fill the missing meals from search_food_options (at most one added dish per meal she gave and one snack dish; a main meal she left out is built whole from our dishes), check with evaluate_day, save_meal_plan(kind "partial"), send_plan_pdf.
 - "Not planned yet": build the day from search_food_options only (mostly easy dishes, at most one moderate, each with an alternative), check, save_meal_plan(kind "scratch"), send_plan_pdf.
+- The PDF is your whole reply to a plan: no send_text before or after it. send_plan_pdf ends your turn.
 - Use food options' ids. Never make up dishes. A dish you add must not repeat one already in her day (no idli at dinner when she has idli for breakfast), at most one egg dish per meal, a normal portion (at most 2 servings, at most 4 pieces), and no more than 3 dishes at breakfast and dinner (4 at lunch, 2 at snack). save_meal_plan refuses a plan that breaks these and says why; fix it and save again.
 - Respect her saved facts (dislikes, diet rules, health) when choosing dishes.
 - The first message says whether a plan for tomorrow exists. Once it has been sent, further notes about that day's plan -> no_reply.

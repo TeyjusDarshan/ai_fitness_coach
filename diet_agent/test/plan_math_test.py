@@ -37,8 +37,33 @@ def test_the_dry_run_dinner_is_refused():
 
 def test_a_sensible_plan_passes():
     items = [item("breakfast", name="Idli", change="same", grams=120), item("lunch", name="Rice", change="same"),
+             item("lunch", PORIYAL, 150), item("dinner", name="Chapati", change="same"), item("dinner", OMELETTE, 90)]
+    assert plan_math.plan_problems(items, OPTIONS, "full") == []
+
+
+def test_at_most_one_added_dish_per_meal():
+    her_day = [item("breakfast", name="Idli", change="same", grams=120), item("lunch", name="Rice", change="same"),
+               item("dinner", name="Chapati", change="same")]
+    piled = her_day + [item("dinner", OMELETTE, 90), item("dinner", PORIYAL, 150)]
+    for kind in ("full", "partial", None):
+        text = " | ".join(plan_math.plan_problems(piled, OPTIONS, kind))
+        assert "2 dishes added to dinner (Egg white omelette, Beans poriyal)" in text
+    # Two added snacks are piled too, even when she gave no snack.
+    snacks = her_day + [item("snack", name="Sundal"), item("snack", name="Roasted gram")]
+    assert "2 dishes added to snack" in " | ".join(plan_math.plan_problems(snacks, OPTIONS, "partial"))
+    # Spread over her meals: fine.
+    spread = her_day + [item("lunch", PORIYAL, 150), item("dinner", OMELETTE, 90), item("snack", name="Sundal")]
+    assert plan_math.plan_problems(spread, OPTIONS, "full") == []
+
+
+def test_a_meal_we_build_whole_may_have_several_dishes():
+    # Partial plan: she gave breakfast and lunch, "night innum theriyala" -> we build dinner.
+    items = [item("breakfast", name="Idli", change="same", grams=120), item("lunch", name="Rice", change="same"),
              item("dinner", OMELETTE, 90), item("dinner", PORIYAL, 150)]
-    assert plan_math.plan_problems(items, OPTIONS) == []
+    assert plan_math.plan_problems(items, OPTIONS, "partial") == []
+    assert "2 dishes added to dinner" in " | ".join(plan_math.plan_problems(items, OPTIONS, "full"))
+    scratch = [item("dinner", OMELETTE, 90), item("dinner", PORIYAL, 150)]
+    assert plan_math.plan_problems(scratch, OPTIONS, "scratch") == []
 
 
 def test_her_own_dishes_are_not_judged_and_removed_ones_ignored():

@@ -233,7 +233,7 @@ class SupabasePlanService:
                 before_rows.append(before)
         if errors:
             return {"ok": False, "error": "; ".join(errors)}
-        problems = plan_math.plan_problems(resolved, options)
+        problems = plan_math.plan_problems(resolved, options, kind)
         if problems:
             return {"ok": False, "error": "the plan isn't saved: " + "; ".join(problems), "problems": problems}
 

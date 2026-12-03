@@ -181,6 +181,8 @@ def _pdf_act(ctx, inp, state, action_id):
     result = ctx.plans.send_plan(ctx.user_id, day, shadow=is_shadow(ctx), send_document=send_document)
     if not result or not result.get("ok"):
         raise ToolError((result or {}).get("error") or "The plan PDF couldn't be sent.")
+    # The PDF is the whole reply: nothing is sent after it (the turn ends here).
+    ctx.ended = True
     text = sent.get("caption") or f"Meal plan for {day.isoformat()} (PDF)"
     meta = {"date": day.isoformat(), "pdf_path": result.get("pdf_path"), "filename": sent.get("filename")}
     message_id = ctx.memory.record_outbound(ctx.user_id, "pdf", text, ctx.run_id, shadow=is_shadow(ctx), meta=meta)
