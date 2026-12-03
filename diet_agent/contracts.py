@@ -73,10 +73,11 @@ DISPATCH_MODEL = os.getenv("DIET_AGENT_DISPATCH_MODEL", HAIKU)
 LOGGER_MODEL = os.getenv("DIET_AGENT_LOGGER_MODEL", HAIKU)
 PLANNER_MODEL = os.getenv("DIET_AGENT_PLANNER_MODEL", SONNET)
 # The model that identifies dishes and their ingredient grams for both agents
-# (estimate_dishes -> diet.agent.estimate_meal): Haiku at high effort (its
-# default is medium); the live router keeps its own (Sonnet).
-ESTIMATOR_MODEL = os.getenv("DIET_AGENT_ESTIMATOR_MODEL", HAIKU)
-ESTIMATOR_EFFORT = os.getenv("DIET_AGENT_ESTIMATOR_EFFORT", "high")
+# (estimate_dishes -> diet.agent.estimate_meal): Sonnet, like the live router,
+# uncached. Effort: the model's own default unless DIET_AGENT_ESTIMATOR_EFFORT
+# is set (Haiku was run at "high" for a while).
+ESTIMATOR_MODEL = os.getenv("DIET_AGENT_ESTIMATOR_MODEL", SONNET)
+ESTIMATOR_EFFORT = os.getenv("DIET_AGENT_ESTIMATOR_EFFORT") or None
 AGENT_MODEL = PLANNER_MODEL                   # kept for older imports
 
 LOGGER_TOOLS = (

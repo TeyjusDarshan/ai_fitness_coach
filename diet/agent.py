@@ -73,7 +73,7 @@ def estimate_meal(transcript: str, ingredient_names: List[str], user_id: Optiona
     grams, and the meals she says she skipped. `ingredient_names` are the
     only names Claude may use. `what`: `eaten` (food she ate; the default)
     or `planned` (food she plans to eat, for the diet agent's meal planner).
-    `model`: Sonnet by default (the router); the diet agents' estimate_dishes uses Haiku.
+    `model`: Sonnet by default (the router and the diet agents' estimate_dishes).
     `effort`: output_config effort; None leaves the model's default (medium on
     Haiku 5.5).
 

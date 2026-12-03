@@ -69,7 +69,8 @@ time (`Restart=always`). The router queues a turn for a diet-tracking client
 when she messages (`diet_agent/hooks.py` → `agent_enqueue`, pushed back 90 s
 by each new message, never more than 5 min after her first); every ~10 s the
 worker claims due clients (3 at a time) and runs a turn for each: a Haiku
-dispatcher picks the meal logger (Haiku) and/or the meal planner (Sonnet),
+dispatcher picks the meal logger (Haiku) and/or the meal planner (Sonnet;
+both estimate dishes with Sonnet),
 each runs its tool loop, then her conversation is compacted when it's long
 and the claim is released. Each turn is a `dispatcher` row in `agent_runs`
 plus one row per agent it ran (steps, tokens, cost, status).
@@ -84,7 +85,7 @@ Environment (in the same `.env`):
   meal / weight data or sends WhatsApp; what it would have done is in
   `agent_actions`) or `live`.
 - `DIET_AGENT_PROMPT_CACHE` — prompt caching for the agents' loops, on by default (`0` to turn it off)
-- `DIET_AGENT_DISPATCH_MODEL`, `DIET_AGENT_LOGGER_MODEL`, `DIET_AGENT_ESTIMATOR_MODEL` (default `claude-haiku-5-5`), `DIET_AGENT_PLANNER_MODEL` (default `claude-sonnet-5-5`), `DIET_AGENT_ESTIMATOR_EFFORT` (default `high`) — optional overrides.
+- `DIET_AGENT_DISPATCH_MODEL`, `DIET_AGENT_LOGGER_MODEL` (default `claude-haiku-5-5`), `DIET_AGENT_PLANNER_MODEL`, `DIET_AGENT_ESTIMATOR_MODEL` (default `claude-sonnet-5-5`), `DIET_AGENT_ESTIMATOR_EFFORT` (unset: the model's default) — optional overrides.
 
 Install like the meal reminders (fix `User`, `WorkingDirectory`,
 `EnvironmentFile` and the python path first), but it's a service, not a timer:
