@@ -690,3 +690,151 @@ export function acceptTargetChange(
 export function rejectTargetChange(adminKey: string, changeId: number): Promise<{ id: number; status: 'rejected' }> {
   return adminRequest(adminKey, `/admin/nutrition-target-changes/${changeId}/reject`, { method: 'POST' })
 }
+
+// --- Diet agent (coach view) ------------------------------------------------
+
+export type DietAgentMode = 'shadow' | 'live'
+export type DietAgentFactTopic = 'health' | 'dislike' | 'preference' | 'diet_rule' | 'routine' | 'event' | 'other'
+
+export interface DietAgentFact {
+  id: number
+  topic: DietAgentFactTopic
+  fact: string
+  // Her exact words (null for coach facts).
+  quote: string | null
+  source: 'agent' | 'compaction' | 'coach'
+  expires_on: string | null
+  superseded_by: number | null
+  removed_at: string | null
+  created_at: string
+  status: 'active' | 'removed' | 'superseded' | 'expired'
+}
+
+export interface DietAgentFlag {
+  id: number
+  reason: string
+  shadow: boolean
+  status: 'open' | 'resolved'
+  resolved_at: string | null
+  created_at: string
+}
+
+export interface DietAgentStep {
+  tool: string
+  input?: unknown
+  output?: unknown
+  shadow?: boolean
+}
+
+export interface DietAgentRun {
+  id: number
+  started_at: string
+  finished_at: string | null
+  status: 'running' | 'done' | 'failed'
+  trigger: string
+  // dispatcher (the turn, carries its messages), logger or planner; null before the split
+  agent: 'dispatcher' | 'logger' | 'planner' | null
+  mode: DietAgentMode
+  model: string | null
+  cost_usd: number
+  tokens: { input: number; output: number; cache_read: number; cache_creation: number }
+  final_text: string | null
+  error: string | null
+  steps: DietAgentStep[]
+}
+
+export interface DietAgentPlanCheck {
+  nutrient: string
+  value: number
+  target: number | null
+  min: number | null
+  max: number | null
+  ok: boolean
+  message: string | null
+}
+
+export interface DietAgentPlanItem {
+  meal: string
+  source: 'planned' | 'option'
+  name: string
+  tamil_name?: string | null
+  grams: number
+  change: 'same' | 'more' | 'less' | 'new' | 'removed'
+  household?: string | null
+}
+
+export interface DietAgentPlan {
+  id: number
+  plan_date: string
+  kind: 'full' | 'partial' | 'scratch'
+  status: 'draft' | 'sent'
+  shadow: boolean
+  checks: DietAgentPlanCheck[] | null
+  after_totals: Record<string, number> | null
+  items: DietAgentPlanItem[]
+  pdf_path: string | null
+  sent_at: string | null
+}
+
+export interface DietAgentQuestion {
+  id: number
+  plan_date: string
+  status: 'pending' | 'sent' | 'shadow' | 'skipped_window_closed' | 'failed'
+  error: string | null
+  sent_at: string | null
+  created_at: string
+}
+
+export interface DietAgentMessage {
+  id: number
+  direction: 'in' | 'out'
+  kind: string
+  text: string | null
+  english_text: string | null
+  shadow: boolean
+  created_at: string
+}
+
+export interface DietAgentView {
+  mode: DietAgentMode
+  usd_inr_rate: number
+  facts: DietAgentFact[]
+  summary: { version: number; summary: string; created_at: string } | null
+  flags: DietAgentFlag[]
+  runs: DietAgentRun[]
+  plans: DietAgentPlan[]
+  questions: DietAgentQuestion[]
+  // Oldest first.
+  messages: DietAgentMessage[]
+}
+
+export function fetchDietAgent(adminKey: string, userId: string): Promise<DietAgentView> {
+  return adminRequest(adminKey, `/admin/users/${encodeURIComponent(userId)}/diet-agent`)
+}
+
+export function addDietAgentFact(
+  adminKey: string,
+  userId: string,
+  fact: { topic: DietAgentFactTopic; fact: string; expires_on?: string | null },
+): Promise<{ fact: DietAgentFact }> {
+  return adminRequest(adminKey, `/admin/users/${encodeURIComponent(userId)}/client-facts`, {
+    method: 'POST',
+    body: JSON.stringify(fact),
+  })
+}
+
+export function removeDietAgentFact(adminKey: string, factId: number): Promise<{ id: number; removed_at: string }> {
+  return adminRequest(adminKey, `/admin/client-facts/${factId}`, { method: 'DELETE' })
+}
+
+export function resolveDietAgentFlag(
+  adminKey: string,
+  flagId: number,
+): Promise<{ id: number; status: 'resolved'; resolved_at: string }> {
+  return adminRequest(adminKey, `/admin/coach-flags/${flagId}/resolve`, { method: 'POST' })
+}
+
+// A short-lived link to a saved plan's PDF (404 before it was rendered).
+export function fetchMealPlanPdfUrl(adminKey: string, planId: number): Promise<{ url: string }> {
+  return adminRequest(adminKey, `/admin/meal-plans/${planId}/pdf`)
+}

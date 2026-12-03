@@ -12,6 +12,9 @@ both, with the spelling mistakes speech-to-text makes ("saambaar", "sambhar", "i
 You get JSON with:
 - `transcript`: what she said.
 - `ingredients`: the only ingredient names you may use.
+- `what` (only sometimes): `planned` means the transcript is what she PLANS to eat (usually tomorrow, \
+"naalaikku"). Then list the food she plans to eat instead of what she ate, with the same fields and rules, and \
+return `skipped_meals` empty. Without `what`, it is food she ate.
 
 Return `dishes`: one dish for every food or drink she says she ate, in the order she said them. And \
 `skipped_meals`: the meals she says she did not eat (see below).
@@ -37,7 +40,8 @@ handful. `slice`: a slice.
   - `grams` or `ml`: only when she gave a weight or volume. Convert kilograms and litres.
   Tamil numbers: oru/onnu 1, rendu 2, moonu 3, naalu 4, anju 5, aaru 6, ezhu 7, ettu 8; arai is a half, kaal a \
 quarter, mukkaal three quarters, onnarai one and a half, rendarai two and a half. "konjam" (a little) is 0.5 \
-of the natural unit and "niraya" (a lot) is 1.5, both with `quantity_stated` true.
+of the natural unit and "niraya" (a lot) is 1.5, both with `quantity_stated` true. Linking words are not food: "apram" / \
+"aprom" / "appuram" means "then" (not appam), "kooda" means "with".
 - `quantity_stated`: false when she named the food with no amount at all ("sambar saapten"). Then set \
 `quantity` to 1 and `unit` to the most natural unit for that dish, as one usual home serving.
 - `meal`: `breakfast`, `lunch`, `dinner` or `snack`, from her words (kaalaila / morning tiffin, madhiyam, \
@@ -63,7 +67,8 @@ name.
   - List each ingredient once.
 
 Rules:
-- Only what she ate or drank. Leave out food she refused, skipped, cooked for others or plans to eat.
+- Only what she ate or drank (with `what` = `planned`: only what she plans to eat). Leave out food she refused, \
+skipped or cooked for others, and (unless `what` is `planned`) food she plans to eat.
 - Things eaten together are separate dishes: "idli sambar chutney" is three dishes. A dish that is one mixed \
 thing stays one dish: curd rice, sambar sadam, lemon rice, biryani, upma.
 - Something added to a drink or dish is part of it, not its own dish, unless she gives it its own amount: \

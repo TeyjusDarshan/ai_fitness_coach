@@ -47,6 +47,18 @@ class WhatsAppClient:
             "audio": {"link": audio_url},
         })
 
+    def send_document(self, to: str, link: str, filename: str, caption: str) -> None:
+        """A file (e.g. a meal plan PDF) as a WhatsApp document. Like
+        send_audio, `link` must be reachable by the Cloud API (a signed
+        storage URL is fine); `filename` is what she sees in the chat.
+        """
+        self._send({
+            "messaging_product": "whatsapp",
+            "to": to,
+            "type": "document",
+            "document": {"link": link, "filename": filename, "caption": caption},
+        })
+
     def download_media(self, media_id: str) -> Tuple[bytes, str]:
         """(bytes, mime_type) of an inbound message's media, e.g. a voice
         note's audio.id. The Cloud API hands out a short-lived URL for the

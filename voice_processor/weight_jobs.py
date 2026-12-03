@@ -38,6 +38,7 @@ from diet.repository import DietRepository
 from diet.service import COUNTED_STATUSES, totals_of
 from diet.weight import messages, rules, service, targets
 from diet.weight.repository import WeightRepository
+from diet_agent import hooks
 from voice_processor.meal_reminders import logged_meals
 
 logger = logging.getLogger(__name__)
@@ -215,6 +216,7 @@ def close_week(repo: WeightRepository, diet_repo: DietRepository, client: Dict[s
             repo.update_week(row["id"], {"status": FAILED, "error": str(error)[:500]})
             return outcome
         repo.update_week(row["id"], {"status": SENT, "sent_at": _now()})
+        hooks.record_sent(getattr(repo, "client", None), user_id, "template", text)
     logger.info("Closed week %s for user_id=%s: %s (%s)", week, user_id, outcome, status)
     return outcome
 
@@ -235,6 +237,7 @@ def _send_nudge(repo: WeightRepository, client: Dict[str, Any], day: date, kind:
         repo.update_nudge(row["id"], {"status": FAILED, "error": str(error)[:500]})
         return FAILED
     repo.update_nudge(row["id"], {"status": SENT, "sent_at": _now()})
+    hooks.record_sent(getattr(repo, "client", None), user_id, "template", text)
     return SENT
 
 

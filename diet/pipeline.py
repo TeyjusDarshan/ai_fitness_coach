@@ -27,13 +27,17 @@ def _now() -> str:
 
 
 def estimate(
-    repo: DietRepository, transcript: str, user_id: Optional[str],
+    repo: DietRepository, transcript: str, user_id: Optional[str], model: Optional[str] = None,
+    what: Optional[str] = None, feature: Optional[str] = None, cache: bool = False,
+    effort: Optional[str] = None,
 ) -> Tuple[List[Dict[str, Any]], List[str]]:
     """(dishes, skipped meals) in a transcript: the validated dishes (see
     validate.validate_meal, each ingredient line carrying its reference row)
     and the meals she said she didn't eat (validate.validate_skipped)."""
     reference = repo.reference_ingredients()
-    proposed = agent.estimate_meal(transcript, [row["name"] for row in reference], user_id)
+    options = {key: value for key, value in (("model", model), ("what", what), ("feature", feature),
+                                             ("cache", cache), ("effort", effort)) if value}
+    proposed = agent.estimate_meal(transcript, [row["name"] for row in reference], user_id, **options)
     by_key = {name_key(row["name"]): row for row in reference}
     skipped = validate_skipped(getattr(proposed, "skipped_meals", None))
     return validate_meal(proposed.dishes, transcript, by_key), skipped

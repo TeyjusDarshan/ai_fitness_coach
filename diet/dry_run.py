@@ -26,9 +26,10 @@ def _line(totals) -> str:
     )
 
 
-def run(repo: DietRepository, transcript: str, user_id: Optional[str]) -> None:
+def run(repo: DietRepository, transcript: str, user_id: Optional[str], model: Optional[str] = None,
+        effort: Optional[str] = None) -> None:
     print(f"\n=== transcript ===\n{transcript}")
-    dishes, skipped = estimate(repo, transcript, user_id)
+    dishes, skipped = estimate(repo, transcript, user_id, model=model, effort=effort)
     if skipped:
         print(f"\n=== skipped ===\n{', '.join(skipped)}")
     if not dishes:
@@ -58,6 +59,8 @@ def main() -> None:
     source.add_argument("--audio", help="path to a recording (webm, m4a, ogg, mp3, wav)")
     source.add_argument("--examples", action="store_true", help="run every utterance in diet/test/utterances.py")
     parser.add_argument("--user-id", help="attribute the AI spend to this client")
+    parser.add_argument("--model", help="the estimator model (default: diet.agent.MEAL_MODEL, Sonnet)")
+    parser.add_argument("--effort", choices=["low", "medium", "high", "xhigh", "max"], help="output_config effort")
     args = parser.parse_args()
 
     set_feature_prefix("dry_run_")
@@ -73,7 +76,7 @@ def main() -> None:
 
     repo = DietRepository()
     for transcript in transcripts:
-        run(repo, transcript, args.user_id)
+        run(repo, transcript, args.user_id, args.model, args.effort)
 
 
 if __name__ == "__main__":

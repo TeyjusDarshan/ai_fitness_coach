@@ -36,6 +36,7 @@ from diet.pipeline import process_meal_log
 from diet.repository import DietRepository
 from diet.transcription import transcribe_audio_unrecorded
 from diet.weight.repository import WeightRepository
+from diet_agent import hooks
 from voice_processor import meal_feedback, router_agent, weight_checkin, workout
 from voice_processor.feedback import audio_extension, store_reply_audio
 from voice_processor.repository import AnalysisRepository
@@ -150,11 +151,13 @@ def _transcribe(repo: AnalysisRepository, inbound: Dict[str, Any], media_id: Opt
     return transcript, (audio, path, model)
 
 
-def _send_text(phone_number: str, body: str) -> None:
+def _send_text(phone_number: str, body: str, user_id: Optional[str] = None, supabase: Any = None) -> None:
     try:
         workout.whatsapp_client.send_text(phone_number, body)
     except Exception:
         logger.exception("Failed to send WhatsApp text to %s", phone_number)
+        return
+    hooks.record_sent(supabase, user_id, "text", body)
 
 
 def log_meal(
@@ -173,10 +176,11 @@ def log_meal(
         diet_repo.update_meal_log(log["id"], {"audio_path": audio_path})
     process_meal_log(diet_repo, log["id"], lambda _log: transcript)
     status = (diet_repo.get_meal_log(log["id"]) or {}).get("status")
+    supabase = getattr(diet_repo, "client", None)
     if status != "ready":
-        _send_text(phone_number, DIET_RETRY_MESSAGE)
+        _send_text(phone_number, DIET_RETRY_MESSAGE, user_id, supabase)
     elif day == "yesterday":
-        _send_text(phone_number, NOTED_MESSAGE)
+        _send_text(phone_number, NOTED_MESSAGE, user_id, supabase)
     else:
         try:
             meal_feedback.send_feedback(
@@ -184,7 +188,7 @@ def log_meal(
             )
         except Exception:
             logger.exception("Meal feedback failed for meal_log_id=%s; sending Noted", log["id"])
-            _send_text(phone_number, NOTED_MESSAGE)
+            _send_text(phone_number, NOTED_MESSAGE, user_id, supabase)
     logger.info("WhatsApp diet check-in for user_id=%s -> meal_log_id=%s (%s)", user_id, log["id"], status)
     return log["id"]
 
@@ -252,6 +256,17 @@ def handle_inbound(workout_repo: AnalysisRepository, diet_repo: DietRepository, 
     })
     logger.info("Routed message %s from user_id=%s as %s: %s",
                 payload["whatsapp_message_id"], user_id, route, decision["reason"])
+
+    # The diet agent (diet_agent/hooks.py; off unless DIET_AGENT_ENABLED):
+    # her message goes into her conversation and queues an agent turn. In
+    # shadow mode (the default) the router still acts as below; in live mode
+    # the agent takes diet, weight and other messages instead.
+    queued = hooks.on_inbound(getattr(workout_repo, "client", None), user_id, diet_enabled, route, message_type,
+                              message, payload["whatsapp_message_id"], inbound["id"])
+    if queued and hooks.agent_handles(route, diet_enabled):
+        workout_repo.update_inbound(inbound["id"], {"handled_at": _now()})
+        logger.info("Message %s left to the diet agent", payload["whatsapp_message_id"])
+        return
 
     fields: Dict[str, Any] = {}
     if route == QUESTION_REPLY:

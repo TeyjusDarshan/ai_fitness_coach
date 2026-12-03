@@ -26,6 +26,7 @@ import { allTimezones, cleanWhatsAppNumber, isValidWhatsAppNumber } from '../../
 import { humanize } from './planDraft'
 import { CoachSuggestions } from './CoachSuggestions'
 import { ClientFood } from './ClientFood'
+import { ClientAgent } from './ClientAgent'
 import { ClientSummaryPanel } from './ClientSummaryPanel'
 
 // Coach-only, read-only view of one client at a time: profile basics, joint
@@ -223,6 +224,9 @@ function ClientDetail({
         initiallyEnabled={client.diet_enabled}
         onUnauthorized={onUnauthorized}
       />
+      {client.diet_enabled && (
+        <ClientAgent key={`agent-${client.user_id}`} adminKey={adminKey} userId={client.user_id} onUnauthorized={onUnauthorized} />
+      )}
       <WorkoutSection title="Scheduled" workouts={workouts.scheduled} empty="Nothing scheduled.">
         {(w) => <WorkoutCard key={w.session_id} workout={w} adminKey={adminKey} onUnauthorized={onUnauthorized} />}
       </WorkoutSection>

@@ -14,6 +14,7 @@ from typing import Any, Optional
 from diet.dates import today_in
 from diet.weight import messages, service
 from diet.weight.repository import WeightRepository
+from diet_agent import hooks
 
 logger = logging.getLogger(__name__)
 
@@ -35,6 +36,7 @@ def handle(repo: WeightRepository, whatsapp, user_id: str, phone_number: str, we
     logger.info("Weight check-in from user_id=%s: %s %s", user_id, status, weight)
     try:
         whatsapp.send_text(phone_number, reply)
+        hooks.record_sent(getattr(repo, "client", None), user_id, "template", reply)
     except Exception:
         logger.exception("Failed to send the weight reply to %s", phone_number)
     return row["id"] if row else None

@@ -19,6 +19,7 @@ from datetime import date, datetime, timezone
 from typing import Any, Dict, List, Optional
 
 from diet.nutrition import DEFAULT_TARGETS, add_totals, empty_totals, targets_for
+from diet_agent import hooks
 from voice_processor.meal_reminders import logged_meals, meal_by_time
 
 logger = logging.getLogger(__name__)
@@ -174,10 +175,12 @@ def build_feedback(
 
 def send_feedback(
     diet_repo: Any, whatsapp: Any, meal_log_id: int, user_id: str, phone_number: str,
-    timezone_name: Optional[str] = None,
+    timezone_name: Optional[str] = None, record: bool = True,
 ) -> Dict[str, Any]:
     """Work out and text the reply to one of today's ready WhatsApp
-    check-ins. Nothing but the send time is stored."""
+    check-ins. Nothing but the send time is stored (and, while the diet
+    agent is on, the text in her conversation — `record=False` when the
+    agent sends it and records it itself)."""
     log = diet_repo.get_meal_log_detail(meal_log_id)
     day = date.fromisoformat(str(log["logged_for"]))
     day_logs = diet_repo.list_meal_logs(user_id, day, day)
@@ -187,6 +190,8 @@ def send_feedback(
         log, day_logs, diet_repo.get_targets(user_id), goal, timezone_name, name=basics.get("name"),
     )
     whatsapp.send_text(phone_number, feedback["text"])
+    if record:
+        hooks.record_sent(getattr(diet_repo, "client", None), user_id, "template", feedback["text"])
     try:
         diet_repo.update_meal_log(meal_log_id, {"feedback_sent_at": _now()})
     except Exception:

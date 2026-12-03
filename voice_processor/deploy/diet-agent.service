@@ -1,0 +1,32 @@
+# The diet agent worker (diet_agent/runtime/worker.py): a long-running loop
+# that every ~10 s claims clients whose WhatsApp messages have gone quiet
+# (the debounce queue, agent_pending), runs one turn for each (dispatcher,
+# then the meal logger and/or planner; 3 clients at a time), compacts her conversation when it's long and releases
+# the claim. On stop it lets running turns finish first.
+#
+# It exits with status 3 when DIET_AGENT_ENABLED isn't on;
+# RestartPreventExitStatus keeps systemd from restarting it then.
+#
+# Set WorkingDirectory, EnvironmentFile, User and the python path to the same
+# values as the voice processor's own service (the Kafka consumer) on the VM.
+[Unit]
+Description=Diet agent worker (WhatsApp diet assistant turns)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=REPLACE_WITH_SERVICE_USER
+WorkingDirectory=/REPLACE/WITH/REPO/ROOT
+EnvironmentFile=/REPLACE/WITH/REPO/ROOT/.env
+ExecStart=/REPLACE/WITH/REPO/ROOT/.venv/bin/python -m diet_agent.runtime.worker
+Restart=always
+RestartSec=10
+RestartPreventExitStatus=3
+SuccessExitStatus=3
+# A turn is at most 12 model calls; give running turns time to finish.
+TimeoutStopSec=300
+KillSignal=SIGTERM
+
+[Install]
+WantedBy=multi-user.target

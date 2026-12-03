@@ -1,0 +1,22 @@
+# One pass of the diet agent's 8 pm question ("what will you eat tomorrow?"),
+# started every 15 minutes by diet-plan-question.timer. Each client is asked
+# once a day at 20:00 in her own time zone (user_profiles.timezone); a pass
+# with nobody due does nothing, and the job exits at once unless
+# DIET_AGENT_PLAN_QUESTION_ENABLED is on in the environment file. Runs once
+# and exits.
+#
+# Set WorkingDirectory, EnvironmentFile, User and the python path to the same
+# values as the voice processor's own service (the Kafka consumer) on the VM.
+[Unit]
+Description=Diet agent 8 pm plan question (clients' local 20:00)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=REPLACE_WITH_SERVICE_USER
+WorkingDirectory=/REPLACE/WITH/REPO/ROOT
+EnvironmentFile=/REPLACE/WITH/REPO/ROOT/.env
+ExecStart=/REPLACE/WITH/REPO/ROOT/.venv/bin/python -m diet_agent.plans.question_job --due
+# Shorter than the timer's interval, so passes never overlap.
+TimeoutStartSec=840

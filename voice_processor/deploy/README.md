@@ -61,3 +61,70 @@ Install exactly like the meal reminders, with `weight-jobs.service` /
 .venv/bin/python -m voice_processor.weight_jobs --due --dry-run --user-id <id>
 journalctl -u weight-jobs.service --since today
 ```
+
+# Diet agent worker (VM)
+
+`diet-agent.service` runs `python -m diet_agent.runtime.worker` all the
+time (`Restart=always`). The router queues a turn for a diet-tracking client
+when she messages (`diet_agent/hooks.py` → `agent_enqueue`, pushed back 90 s
+by each new message, never more than 5 min after her first); every ~10 s the
+worker claims due clients (3 at a time) and runs a turn for each: a Haiku
+dispatcher picks the meal logger (Haiku) and/or the meal planner (Sonnet),
+each runs its tool loop, then her conversation is compacted when it's long
+and the claim is released. Each turn is a `dispatcher` row in `agent_runs`
+plus one row per agent it ran (steps, tokens, cost, status).
+
+Environment (in the same `.env`):
+
+- `DIET_AGENT_ENABLED` — `1` to queue turns and run the worker. Off by
+  default: the worker then exits with status 3 and systemd leaves it stopped
+  (`RestartPreventExitStatus=3`), so turn it on and `systemctl restart
+  diet-agent`.
+- `DIET_AGENT_MODE` — `shadow` (default: the agent runs, but never writes her
+  meal / weight data or sends WhatsApp; what it would have done is in
+  `agent_actions`) or `live`.
+- `DIET_AGENT_PROMPT_CACHE` — prompt caching for the agents' loops, on by default (`0` to turn it off)
+- `DIET_AGENT_DISPATCH_MODEL`, `DIET_AGENT_LOGGER_MODEL`, `DIET_AGENT_ESTIMATOR_MODEL` (default `claude-haiku-5-5`), `DIET_AGENT_PLANNER_MODEL` (default `claude-sonnet-5-5`), `DIET_AGENT_ESTIMATOR_EFFORT` (default `high`) — optional overrides.
+
+Install like the meal reminders (fix `User`, `WorkingDirectory`,
+`EnvironmentFile` and the python path first), but it's a service, not a timer:
+
+```sh
+sudo cp voice_processor/deploy/diet-agent.service /etc/systemd/system/
+sudo systemctl daemon-reload
+sudo systemctl enable --now diet-agent.service
+journalctl -u diet-agent.service -f
+```
+
+Try it:
+
+```sh
+.venv/bin/python -m diet_agent.runtime.dry_run --user-id <id> --text "2 idli sambar saapten"   # nothing stored or sent
+DIET_AGENT_ENABLED=1 .venv/bin/python -m diet_agent.runtime.worker --user-id <id>             # her turn now, outside the queue
+DIET_AGENT_ENABLED=1 .venv/bin/python -m diet_agent.runtime.worker --once                     # one claim pass
+```
+
+# Diet plan question timer (VM)
+
+`diet-plan-question.timer` runs `python -m diet_agent.plans.question_job --due`
+every 15 minutes: at each diet-tracking client's local 20:00–20:45 it asks
+once "Naalaikku enna saapida plan pannirukeenga?" (`meal_plan_questions`,
+one per client per day) and puts the question into her conversation, so the
+agent knows her next notes are tomorrow's plan. In shadow mode it records
+the question without sending it; in live mode it sends only while her reply
+window is open.
+
+- `DIET_AGENT_PLAN_QUESTION_ENABLED=1` turns the job on (off by default).
+- The plan PDF is rendered with headless Chrome: install Chrome or Chromium
+  and a Tamil font (e.g. `fonts-noto-core`) on the VM; `CHROME_PATH` if it
+  isn't found by itself. Without it, `send_plan_pdf` fails and the agent is
+  told so.
+
+```sh
+sudo cp voice_processor/deploy/diet-plan-question.service voice_processor/deploy/diet-plan-question.timer /etc/systemd/system/
+sudo systemctl daemon-reload
+sudo systemctl enable --now diet-plan-question.timer
+.venv/bin/python -m diet_agent.plans.question_job --due --dry-run   # who would be asked now; nothing stored or sent
+```
+
+Don't run it without `--due` in live mode: that asks every client at once.

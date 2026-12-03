@@ -295,3 +295,55 @@ def test_the_reminder_hint_is_left_out_when_diet_is_off(repo, diet_repo, mocks):
     router.handle_inbound(repo, diet_repo, _text("knee fine"))
 
     assert "meal_reminder" not in mocks.classify.call_args.args[0]
+
+
+# --- the diet agent (diet_agent/hooks.py) --------------------------------------
+
+def test_live_agent_takes_the_message_once_it_is_queued(repo, diet_repo, mocks, monkeypatch):
+    monkeypatch.setenv("DIET_AGENT_ENABLED", "1")
+    monkeypatch.setenv("DIET_AGENT_MODE", "live")
+    on_inbound = MagicMock(return_value=True)
+    monkeypatch.setattr(router.hooks, "on_inbound", on_inbound)
+
+    router.handle_inbound(repo, diet_repo, _text("rendu idli"))
+
+    on_inbound.assert_called_once()
+    diet_repo.create_meal_log.assert_not_called()          # the agent logs it, not the router
+    mocks.send_feedback.assert_not_called()
+    assert "handled_at" in _handled(repo)
+
+
+def test_live_falls_back_to_the_router_when_the_agent_hook_fails(repo, diet_repo, mocks, monkeypatch):
+    monkeypatch.setenv("DIET_AGENT_ENABLED", "1")
+    monkeypatch.setenv("DIET_AGENT_MODE", "live")
+    monkeypatch.setattr(router.hooks, "on_inbound", MagicMock(return_value=False))
+
+    router.handle_inbound(repo, diet_repo, _text("rendu idli"))
+
+    diet_repo.create_meal_log.assert_called_once_with(USER, TODAY, source="whatsapp")
+    mocks.send_feedback.assert_called_once()
+
+
+def test_shadow_agent_leaves_the_router_acting_as_before(repo, diet_repo, mocks, monkeypatch):
+    monkeypatch.setenv("DIET_AGENT_ENABLED", "1")
+    monkeypatch.setenv("DIET_AGENT_MODE", "shadow")
+    on_inbound = MagicMock(return_value=True)
+    monkeypatch.setattr(router.hooks, "on_inbound", on_inbound)
+
+    router.handle_inbound(repo, diet_repo, _text("rendu idli"))
+
+    on_inbound.assert_called_once()
+    diet_repo.create_meal_log.assert_called_once()
+    mocks.send_feedback.assert_called_once()
+
+
+def test_a_crashing_memory_store_never_breaks_the_router(repo, diet_repo, mocks, monkeypatch):
+    monkeypatch.setenv("DIET_AGENT_ENABLED", "1")
+    monkeypatch.setenv("DIET_AGENT_MODE", "live")
+    broken = MagicMock()
+    broken.record_inbound.side_effect = RuntimeError("db down")
+    monkeypatch.setattr(router.hooks, "_memory", broken)
+
+    router.handle_inbound(repo, diet_repo, _text("rendu idli"))
+
+    diet_repo.create_meal_log.assert_called_once()           # handled the old way

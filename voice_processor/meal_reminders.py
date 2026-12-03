@@ -36,6 +36,7 @@ from datetime import date, datetime, time, timedelta, timezone
 from typing import Any, Dict, Iterable, List, Optional, Set
 
 from diet.dates import now_in, parse_timestamp, zone
+from diet_agent import hooks
 from voice_processor.repository import AnalysisRepository
 
 logger = logging.getLogger(__name__)
@@ -169,6 +170,7 @@ def remind_client(
         repo.update_meal_reminder(row["id"], {"status": FAILED, "error": str(error)[:500]})
         return FAILED
     repo.update_meal_reminder(row["id"], {"status": SENT, "sent_at": _now()})
+    hooks.record_sent(getattr(repo, "client", None), user_id, "template", text)
     logger.info("Sent the %s reminder to user_id=%s (missing %s)", slot, user_id, missing)
     return SENT
 
