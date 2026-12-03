@@ -1,4 +1,4 @@
-"""SupabasePlanService (diet_agent/plans/service.py) and render_html, against
+"""SupabasePlanService (diet_agent/plans/service.py) and the PDF renderer, against
 an in-memory fake of the supabase client. Also home of FakeSupabase, used by
 the other plans_*_test.py files."""
 import copy
@@ -9,8 +9,8 @@ from unittest.mock import MagicMock
 import pytest
 
 from diet_agent import plan_math
-from diet_agent.plans import SupabasePlanService, render_html
-from diet_agent.plans.render import html_to_pdf
+from diet_agent.plans import SupabasePlanService, meal_table, nutrition_table, render_pdf
+from diet_agent.plans.render import title_lines
 
 
 # --- fake supabase --------------------------------------------------------
@@ -250,24 +250,43 @@ def _saved_partial(db):
     return service.get_plan("u1", DAY, True)
 
 
-def test_render_html_changes_table(db):
+def test_meal_table_changes(db):
     plan = _saved_partial(db)
-    page = render_html(plan, {"name": "Priya <b>", "nutrition_targets": None}, {o["id"]: o for o in [IDLI, SUNDAL, EGG]})
-    assert "tr.added td {" in page and "#fff4d6" in page
-    assert "<tr class='added'>" in page and "+ Add" in page and "▼ Less" in page
-    assert "Or instead" in page and "சுண்டல்" in page and "Chana sundal" in page
-    assert "Priya &lt;b&gt;'s food plan" in page and "Priya <b>" not in page   # escaped
-    assert "Friday, 4 December 2026" in page
-    assert "Your plan</th><th class='num'>New plan" in page    # before / after columns
-    assert "✓" in page or "✗" in page
+    table = meal_table(plan, {o["id"]: o for o in [IDLI, SUNDAL, EGG]})
+    assert table["headings"] == ["Dish", "Your plan", "New amount", "Change", "Or instead"]
+    assert [row.get("meal") for row in table["rows"] if "meal" in row] == ["Breakfast", "Lunch"]
+    items = [row for row in table["rows"] if "cells" in row]
+    assert [row["change"] for row in items] == ["same", "new", "less"]
+    added = items[1]["cells"]
+    assert added[1] == "-" and added[3] == "Add" and added[4].startswith("Chana sundal")
+    assert items[2]["cells"][3] == "Less"
+    assert all("சுண்டல்" not in cell for row in items for cell in row["cells"])   # English only
 
 
-def test_render_html_scratch_without_alternatives(db):
+def test_nutrition_table_before_and_after(db):
+    plan = _saved_partial(db)
+    table = nutrition_table(plan, plan_math.day_targets(None))
+    assert table["headings"] == ["Nutrient", "Your plan", "New plan", "Target", "Good range"]
+    assert [row["label"] for row in table["rows"]][0] == "Calories"
+    assert all(len(row["values"]) == 2 for row in table["rows"])
+
+
+def test_scratch_tables(db):
     service = SupabasePlanService(db)
     service.save_plan("u1", DAY, "scratch", [{"meal": "dinner", "food_option_id": 1, "grams": 120}], None, True)
-    page = render_html(service.get_plan("u1", DAY, True), {"name": "Priya"}, {1: IDLI})
-    assert "A full day made for you" in page and "Or instead" not in page and "New plan" not in page
-    assert "3 pieces (120 g)" in page
+    plan = service.get_plan("u1", DAY, True)
+    table = meal_table(plan, {1: IDLI})
+    assert table["headings"] == ["Dish", "Amount"]
+    assert table["rows"][1]["cells"][1] == "3 pieces (120 g)"
+    assert nutrition_table(plan, plan_math.day_targets(None))["headings"][1:2] == ["This plan"]
+    assert title_lines(plan, {"name": "Priya"}) == ("Priya's food plan",
+                                                    "Friday, 4 December 2026  -  A full day made for you")
+
+
+def test_render_pdf_draws_a_pdf(db):
+    plan = _saved_partial(db)
+    pdf = render_pdf(plan, {"name": "Priya ப்ரியா", "nutrition_targets": None}, {o["id"]: o for o in [IDLI, SUNDAL, EGG]})
+    assert pdf.startswith(b"%PDF") and len(pdf) > 1000
 
 
 # --- send -----------------------------------------------------------------
@@ -285,23 +304,17 @@ def test_send_shadow_never_sends(db):
     assert row["id"] == plan["id"] and row["status"] == "draft" and row["pdf_path"] == "u1/2026-12-04-shadow.pdf"
 
 
-def test_send_without_chrome(db, monkeypatch):
+def test_send_when_the_renderer_fails(db):
     _saved_partial(db)
-    monkeypatch.setattr("diet_agent.plans.render.find_chrome", lambda: None)
     send = MagicMock()
-    result = SupabasePlanService(db).send_plan("u1", DAY, True, send)
-    assert result == {"ok": False, "error": "pdf renderer unavailable"}
+    result = SupabasePlanService(db, pdf_renderer=MagicMock(side_effect=ValueError("boom"))).send_plan("u1", DAY, True, send)
+    assert result["ok"] is False and "pdf render failed" in result["error"]
     send.assert_not_called()
     db.bucket.upload.assert_not_called()
 
 
-def test_html_to_pdf_without_chrome(monkeypatch):
-    monkeypatch.setenv("CHROME_PATH", "/nowhere/chrome")
-    assert html_to_pdf("<html></html>") is None
-
-
 def test_send_live_sends_once(db):
-    service = SupabasePlanService(db, pdf_renderer=lambda page: b"%PDF")
+    service = SupabasePlanService(db, pdf_renderer=lambda *args: b"%PDF")
     service.save_plan("u1", DAY, "scratch", [{"meal": "dinner", "food_option_id": 1, "grams": 120}], None, False)
     send = MagicMock()
     result = service.send_plan("u1", DAY, False, send)
@@ -315,7 +328,7 @@ def test_send_live_sends_once(db):
 
 
 def test_send_live_failure_keeps_draft(db):
-    service = SupabasePlanService(db, pdf_renderer=lambda page: b"%PDF")
+    service = SupabasePlanService(db, pdf_renderer=lambda *args: b"%PDF")
     service.save_plan("u1", DAY, "scratch", [{"meal": "dinner", "food_option_id": 1, "grams": 120}], None, False)
     result = service.send_plan("u1", DAY, False, MagicMock(side_effect=RuntimeError("boom")))
     assert result["ok"] is False and db.tables["meal_plans"][0]["status"] == "draft"

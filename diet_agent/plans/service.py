@@ -91,12 +91,12 @@ def _estimate_basis(dish: Dict[str, Any]) -> _Basis:
 class SupabasePlanService:
     """contracts.PlanService over an injected supabase client.
 
-    `pdf_renderer(html) -> bytes | None` turns the page into a PDF (None =
-    no renderer available); the default is Chrome headless."""
+    `pdf_renderer(plan, profile, food_options_by_id) -> bytes` draws the
+    PDF; the default is render.render_pdf (fpdf2, no browser)."""
 
-    def __init__(self, supabase: Any, pdf_renderer: Optional[Callable[[str], Optional[bytes]]] = None):
+    def __init__(self, supabase: Any, pdf_renderer: Optional[Callable[..., Optional[bytes]]] = None):
         self.supabase = supabase
-        self._pdf_renderer = pdf_renderer or render.html_to_pdf
+        self._pdf_renderer = pdf_renderer or render.render_pdf
 
     # --- reads ------------------------------------------------------------
 
@@ -259,10 +259,10 @@ class SupabasePlanService:
 
     # --- send -------------------------------------------------------------
 
-    def render_plan_html(self, plan: Dict[str, Any], profile: Optional[Dict[str, Any]]) -> str:
+    def render_plan_pdf(self, plan: Dict[str, Any], profile: Optional[Dict[str, Any]]) -> Optional[bytes]:
         items = plan.get("items") or []
         ids = [i.get("food_option_id") for i in items] + [i.get("alternative_food_option_id") for i in items]
-        return render.render_html(plan, profile or {}, self._food_options(ids, active_only=False))
+        return self._pdf_renderer(plan, profile or {}, self._food_options(ids, active_only=False))
 
     def send_plan(self, user_id: str, plan_date: date, shadow: bool,
                   send_document: Callable[[str, str, str], None]) -> Dict[str, Any]:
@@ -275,9 +275,8 @@ class SupabasePlanService:
             return {"ok": True, "pdf_path": plan.get("pdf_path"), "sent": True, "already_sent": True}
 
         profile = self._profile(user_id) or {}
-        page = self.render_plan_html(plan, profile)
         try:
-            pdf = self._pdf_renderer(page)
+            pdf = self.render_plan_pdf(plan, profile)
         except Exception as exc:
             logger.exception("Rendering the plan PDF failed for user_id=%s %s", user_id, plan_date)
             return {"ok": False, "error": f"pdf render failed: {str(exc)[:200]}"}

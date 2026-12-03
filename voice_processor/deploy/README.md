@@ -116,10 +116,8 @@ the question without sending it; in live mode it sends only while her reply
 window is open.
 
 - `DIET_AGENT_PLAN_QUESTION_ENABLED=1` turns the job on (off by default).
-- The plan PDF is rendered with headless Chrome: install Chrome or Chromium
-  and a Tamil font (e.g. `fonts-noto-core`) on the VM; `CHROME_PATH` if it
-  isn't found by itself. Without it, `send_plan_pdf` fails and the agent is
-  told so.
+- The plan PDF is drawn in pure Python (fpdf2, in `voice_processor/requirements.txt`):
+  nothing to install with apt, no browser, no fonts.
 
 ```sh
 sudo cp voice_processor/deploy/diet-plan-question.service voice_processor/deploy/diet-plan-question.timer /etc/systemd/system/
