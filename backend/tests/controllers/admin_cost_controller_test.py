@@ -153,3 +153,29 @@ def test_elevenlabs_spend_is_split_out_per_client():
     assert result["elevenlabs_inr"] == 1.1
     usr_1 = next(c for c in result["clients"] if c["user_id"] == "usr_1")
     assert (usr_1["total_inr"], usr_1["elevenlabs_inr"], usr_1["sarvam_inr"]) == (9.6, 1.1, 2.0)
+
+
+def test_costs_split_into_categories():
+    from backend.controllers.admin_cost_controller import summarize_costs
+
+    rows = [
+        _row("usr_1", "anthropic", "summary_questions", 3.0, session_id=81),
+        _row("usr_1", "elevenlabs", "summary_tts", 2.0, session_id=81),
+        _row("usr_1", "sarvam", "meal_stt", 0.25),
+        _row("usr_1", "anthropic", "diet_logger_turn", 0.5),
+        _row("usr_1", "anthropic", "diet_logger_estimation", 2.0),
+        _row("usr_1", "anthropic", "diet_agent_dispatch", 0.25),
+        _row("usr_1", "anthropic", "diet_planner_turn", 6.0),
+        _row("usr_1", "anthropic", "diet_planner_estimation", 5.0),
+        _row("usr_1", "sarvam", "weight_stt", 0.1),
+        _row("usr_1", "anthropic", "message_routing", 0.05),
+        _row("usr_2", "anthropic", "dry_run_meal_estimation", 1.0),
+        _row("usr_2", "anthropic", "something_new", 4.0),
+    ]
+    result = summarize_costs(rows, {}, 7)
+    one = next(c for c in result["clients"] if c["user_id"] == "usr_1")
+    assert one["by_category"] == {"workout": 5.0, "diet_checkin": 3.0, "meal_planning": 11.0,
+                                  "weight_checkin": 0.1, "other": 0.05}
+    assert sum(one["by_category"].values()) == pytest.approx(one["total_inr"])
+    assert result["by_category"] == {"workout": 5.0, "diet_checkin": 4.0, "meal_planning": 11.0,
+                                     "weight_checkin": 0.1, "other": 4.05}

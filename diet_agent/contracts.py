@@ -111,7 +111,10 @@ MAX_ACTIVE_FACTS = 50
 FEATURE_TURN = "diet_agent_turn"              # older runs (one agent)
 FEATURE_DISPATCH = "diet_agent_dispatch"
 FEATURE_AGENT = {LOGGER: "diet_logger_turn", PLANNER: "diet_planner_turn"}
-FEATURE_ESTIMATE = "diet_agent_estimation"    # estimate_dishes (diet.pipeline.estimate)
+# estimate_dishes (diet.pipeline.estimate), per agent so the Costs tab can
+# split food logging from meal planning (one shared "diet_agent_estimation"
+# before 2026-12-03's split).
+FEATURE_ESTIMATE = {LOGGER: "diet_logger_estimation", PLANNER: "diet_planner_estimation"}
 FEATURE_ENGLISH = "conversation_english"
 FEATURE_COMPACTION = "conversation_compaction"
 

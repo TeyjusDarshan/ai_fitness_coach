@@ -2943,6 +2943,60 @@
 .costs__range {
   flex: 0 1 380px;
 }
+.costs__client-select {
+  flex: 0 1 260px;
+  width: auto;
+}
+.costs__summary--loading {
+  opacity: 0.6;
+}
+.costs__total-value {
+  font-size: 32px;
+  font-weight: 800;
+  color: var(--heading);
+  font-variant-numeric: tabular-nums;
+}
+.costs__split {
+  list-style: none;
+  margin: 8px 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.costs__split-head {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 15px;
+  color: var(--ink);
+}
+.costs__split-hint {
+  font-size: 13px;
+  color: var(--ink-secondary);
+}
+.costs__split-value {
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.costs__split-share {
+  margin-left: 8px;
+  font-weight: 500;
+  font-size: 13px;
+  color: var(--ink-secondary);
+}
+.costs__bar {
+  margin-top: 6px;
+  height: 6px;
+  border-radius: 3px;
+  background: var(--hairline);
+  overflow: hidden;
+}
+.costs__bar-fill {
+  height: 100%;
+  background: var(--accent);
+}
 .costs__toggle {
   display: inline-flex;
   align-items: center;

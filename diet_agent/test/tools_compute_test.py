@@ -78,7 +78,7 @@ def test_estimate_dishes_stores_the_item_rows(monkeypatch):
     ctx = _ctx()
     content = build_toolset(ctx).call("estimate_dishes", {"text": "2 idli, lunch skip"}).content
     assert seen == {"text": "2 idli, lunch skip", "user_id": "u1", "model": "claude-sonnet-5-5", "effort": None, "what": "eaten",
-                    "feature": "diet_agent_estimation"}
+                    "feature": "diet_logger_estimation"}
     [stored] = [row for row in ctx.supabase.tables["agent_estimates"] if row["id"] == content["estimate_id"]]
     assert stored["user_id"] == "u1" and stored["run_id"] == 7 and stored["skipped_meals"] == ["lunch"]
     assert stored["dishes"][0]["ingredients"] == [{"reference_id": 1, "ingredient_name": "idli batter", "grams": 80}]

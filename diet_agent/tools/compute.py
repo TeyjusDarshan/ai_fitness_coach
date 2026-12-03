@@ -6,7 +6,7 @@ from typing import Any, Dict, List
 
 from diet import pipeline
 from diet_agent import plan_math
-from diet_agent.contracts import ESTIMATOR_EFFORT, ESTIMATOR_MODEL, FEATURE_ESTIMATE, PLANNER, ToolContext
+from diet_agent.contracts import ESTIMATOR_EFFORT, ESTIMATOR_MODEL, FEATURE_ESTIMATE, LOGGER, PLANNER, ToolContext
 from diet_agent.tools.base import (
     visible_logs,
     COUNTED_STATUSES, ToolError, estimate_dish, is_shadow, load_estimate,
@@ -53,7 +53,7 @@ def estimate_dishes(ctx: ToolContext, tool_input: Dict[str, Any]) -> Dict[str, A
     # The meal planner estimates food she plans to eat; the logger, food she ate.
     what = pipeline.agent.PLANNED if ctx.agent == PLANNER else pipeline.agent.EATEN
     dishes, skipped = pipeline.estimate(ctx.diet_repo, text, ctx.user_id, model=ESTIMATOR_MODEL, what=what,
-                                        feature=FEATURE_ESTIMATE, effort=ESTIMATOR_EFFORT)
+                                        feature=FEATURE_ESTIMATE.get(ctx.agent, FEATURE_ESTIMATE[LOGGER]), effort=ESTIMATOR_EFFORT)
     # Not cached: most turns make one estimate, so the cache write (1.25x on
     # ~11k tokens, ₹2.7 on Sonnet) was rarely read back.
     rows = pipeline.build_item_rows(dishes)

@@ -28,6 +28,33 @@ UNATTRIBUTED = "(unattributed)"
 # the 2026-11-20 rewrite also recorded meal_parsing, recipe_estimation and
 # ingredient_nutrients; those still show in the per-feature totals.
 FOOD_FEATURES = ("meal_stt", "meal_estimation")
+
+# The Costs tab's simple split: every ai_usage feature (dry-run prefix
+# stripped) falls in one category; anything not listed is "other".
+CATEGORIES = ("workout", "diet_checkin", "meal_planning", "weight_checkin", "other")
+CATEGORY_FEATURES = {
+    # Workout analysis and summary: the share's summary and questions, her
+    # voice notes and replies, the voice notes we send, the AI Coach and the
+    # client summary.
+    "workout": ("summary_questions", "feedback_extraction", "reply_mapping", "voice_note_stt", "reply_stt",
+                "summary_tts", "follow_up_tts", "coach_suggestions", "client_summary", "client_summary_shorten"),
+    # Logging what she ate: the router's pipeline (and the engine before the
+    # 2026-11-20 rewrite), meal reminders, and the diet agents' meal logger
+    # with their shared overhead (dispatcher, English copies, summaries).
+    "diet_checkin": ("meal_stt", "meal_estimation", "meal_parsing", "recipe_estimation", "ingredient_nutrients",
+                     "meal_reminder_tts", "diet_agent_turn", "diet_logger_turn", "diet_logger_estimation",
+                     "diet_agent_dispatch", "conversation_english", "conversation_compaction"),
+    # The meal planner (diet_agent_estimation: the agents' shared estimator
+    # before it was split per agent on 2026-12-03; its only live use was a plan).
+    "meal_planning": ("diet_planner_turn", "diet_planner_estimation", "diet_agent_estimation"),
+    "weight_checkin": ("weight_stt",),
+}
+FEATURE_CATEGORY = {feature: category for category, features in CATEGORY_FEATURES.items() for feature in features}
+
+
+def category_of(feature: str) -> str:
+    base = feature[len(DRY_RUN_PREFIX):] if feature.startswith(DRY_RUN_PREFIX) else feature
+    return FEATURE_CATEGORY.get(base, "other")
 MEAL_LOG_STATS = "user_id, created_at, processed_at, error"
 
 
@@ -79,6 +106,10 @@ def _features(totals: Dict[tuple, Dict[str, float]]) -> List[Dict[str, Any]]:
     )
 
 
+def _categories(totals: Dict[str, float]) -> Dict[str, float]:
+    return {category: _money(totals.get(category, 0.0)) for category in CATEGORIES}
+
+
 def summarize_costs(
     rows: List[Dict[str, Any]], names: Dict[str, Optional[str]], days: int
 ) -> Dict[str, Any]:
@@ -89,6 +120,7 @@ def summarize_costs(
     users: Dict[str, Dict[str, Any]] = {}
     overall_features: Dict[tuple, Dict[str, float]] = defaultdict(zero)
     overall = {"inr": 0.0, "anthropic": 0.0, "sarvam": 0.0, "elevenlabs": 0.0, "calls": 0}
+    overall_categories: Dict[str, float] = defaultdict(float)
 
     for row in rows:
         inr = float(row.get("cost_inr_total") or 0)
@@ -101,11 +133,13 @@ def summarize_costs(
         overall["calls"] += calls
         overall_features[(provider, feature)]["inr"] += inr
         overall_features[(provider, feature)]["calls"] += calls
+        overall_categories[category_of(feature)] += inr
 
         user = users.setdefault(user_id, {
             "inr": 0.0, "anthropic": 0.0, "sarvam": 0.0, "elevenlabs": 0.0, "calls": 0, "sessions": set(),
-            "session_inr": 0.0, "last_at": None, "features": defaultdict(zero),
+            "session_inr": 0.0, "last_at": None, "features": defaultdict(zero), "categories": defaultdict(float),
         })
+        user["categories"][category_of(feature)] += inr
         user["inr"] += inr
         user[provider] = user.get(provider, 0.0) + inr
         user["calls"] += calls
@@ -132,6 +166,7 @@ def summarize_costs(
             "per_workout_inr": _money(user["session_inr"] / workouts) if workouts else None,
             "last_at": user["last_at"],
             "by_feature": _features(user["features"]),
+            "by_category": _categories(user["categories"]),
         })
     clients.sort(key=lambda client: -client["total_inr"])
 
@@ -147,6 +182,7 @@ def summarize_costs(
         "active_clients": len(attributed),
         "per_client_inr": _money(sum(c["total_inr"] for c in attributed) / len(attributed)) if attributed else None,
         "by_feature": _features(overall_features),
+        "by_category": _categories(overall_categories),
         "clients": clients,
     }
 

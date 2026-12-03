@@ -421,6 +421,15 @@ export interface FeatureCost {
   inr: number
 }
 
+// Spend split by what it was for (admin_cost_controller.CATEGORIES).
+export interface CostCategories {
+  workout: number
+  diet_checkin: number
+  meal_planning: number
+  weight_checkin: number
+  other: number
+}
+
 export interface ClientCost {
   user_id: string
   name: string | null
@@ -434,6 +443,7 @@ export interface ClientCost {
   per_workout_inr: number | null
   last_at: string | null
   by_feature: FeatureCost[]
+  by_category: CostCategories
 }
 
 // Diet tracking's spend on one model (Claude model, or Sarvam's speech-to-text).
@@ -475,6 +485,7 @@ export interface CostSummary {
   active_clients: number
   per_client_inr: number | null
   by_feature: FeatureCost[]
+  by_category: CostCategories
   // Highest spend first.
   clients: ClientCost[]
   food: FoodUsage & { clients: ClientFoodUsage[] }
