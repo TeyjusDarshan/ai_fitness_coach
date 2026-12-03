@@ -1,32 +1,29 @@
-# The diet agent worker (diet_agent/runtime/worker.py): a long-running loop
-# that every ~10 s claims clients whose WhatsApp messages have gone quiet
-# (the debounce queue, agent_pending), runs one turn for each (dispatcher,
-# then the meal logger and/or planner; 3 clients at a time), compacts her conversation when it's long and releases
-# the claim. On stop it lets running turns finish first.
+# One pass of the diet agent worker (diet_agent/runtime/worker.py --once),
+# started every minute by diet-agent.timer: it claims the clients whose
+# WhatsApp messages have gone quiet (the debounce queue, agent_pending; at
+# most 3 at a time), runs their turns (dispatcher, then the meal logger
+# and/or planner), compacts long conversations, releases the claims and
+# exits. Nothing stays in memory between passes. A pass with nobody due
+# exits in a few seconds; systemd never starts a pass while one is running,
+# so a long plan turn only delays the next pass.
 #
-# It exits with status 3 when DIET_AGENT_ENABLED isn't on;
-# RestartPreventExitStatus keeps systemd from restarting it then.
+# It exits with status 3 when DIET_AGENT_ENABLED isn't on (counted as
+# success, so the timer just keeps firing and nothing happens).
 #
 # Set WorkingDirectory, EnvironmentFile, User and the python path to the same
 # values as the voice processor's own service (the Kafka consumer) on the VM.
 [Unit]
-Description=Diet agent worker (WhatsApp diet assistant turns)
+Description=Diet agent pass (WhatsApp diet assistant turns)
 After=network-online.target
 Wants=network-online.target
 
 [Service]
-Type=simple
+Type=oneshot
 User=REPLACE_WITH_SERVICE_USER
 WorkingDirectory=/REPLACE/WITH/REPO/ROOT
 EnvironmentFile=/REPLACE/WITH/REPO/ROOT/.env
-ExecStart=/REPLACE/WITH/REPO/ROOT/.venv/bin/python -m diet_agent.runtime.worker
-Restart=always
-RestartSec=10
-RestartPreventExitStatus=3
+ExecStart=/REPLACE/WITH/REPO/ROOT/.venv/bin/python -m diet_agent.runtime.worker --once
 SuccessExitStatus=3
-# A turn is at most 12 model calls; give running turns time to finish.
-TimeoutStopSec=300
-KillSignal=SIGTERM
-
-[Install]
-WantedBy=multi-user.target
+# A turn is at most 12 model calls; a stuck pass is stopped after 15 min
+# (its claim is re-taken by a later pass after 10 min).
+TimeoutStartSec=900

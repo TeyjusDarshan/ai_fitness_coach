@@ -1,0 +1,14 @@
+# Starts diet-agent.service every minute. Her turn runs 90 s after her last
+# message (at most 5 min after her first), so a reply comes about 1.5-2.5
+# minutes after she stops sending.
+[Unit]
+Description=Diet agent pass, every minute
+
+[Timer]
+OnCalendar=*:*:00
+AccuracySec=1s
+Unit=diet-agent.service
+Persistent=false
+
+[Install]
+WantedBy=timers.target
